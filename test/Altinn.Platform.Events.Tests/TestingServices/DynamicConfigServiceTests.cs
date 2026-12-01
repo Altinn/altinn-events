@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Altinn.Platform.Events.Configuration;
 using Altinn.Platform.Events.Repository;
 using Altinn.Platform.Events.Services;
 
@@ -122,6 +123,36 @@ public class DynamicConfigServiceTests
 
         Assert.Equal((12, 2), await service.GetDynamicConfigAsync(6, RefreshInterval, CancellationToken.None));
         Assert.Equal((6, 2), await service.GetDynamicConfigAsync(6, RefreshInterval, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task GetListenerCountsAsync_UsesIndependentOverridesRetainsFailuresAndRestoresDefaults()
+    {
+        Mock<IDynamicConfigRepository> repository = new();
+        repository.SetupSequence(r => r.GetPodCountAsync(It.IsAny<Guid>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(3).ThrowsAsync(new InvalidOperationException()).ReturnsAsync(4);
+        repository.SetupSequence(r => r.GetConfigAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Config(("wolverinesettings:registrationlistenercount", "8"), ("WolverineSettings:OutboundListenerCount", "0"), ("WolverineSettings:ValidationListenerCount", "2")))
+            .ThrowsAsync(new InvalidOperationException())
+            .ReturnsAsync(Config(("WolverineSettings:RegistrationListenerCount", "invalid"), ("WolverineSettings:OutboundListenerCount", "-1")));
+        var settings = new WolverineSettings { RegistrationListenerCount = 12, OutboundListenerCount = 5, ValidationListenerCount = 0 };
+        DynamicConfigService service = CreateService(repository);
+
+        Assert.Equal((2, 0, 1), await service.GetListenerCountsAsync(settings, RefreshInterval, CancellationToken.None));
+        Assert.Equal((2, 0, 1), await service.GetListenerCountsAsync(settings, RefreshInterval, CancellationToken.None));
+        Assert.Equal((3, 1, 0), await service.GetListenerCountsAsync(settings, RefreshInterval, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task GetListenerCountsAsync_UsesTwoPodsBeforeFirstSuccessfulLookup()
+    {
+        Mock<IDynamicConfigRepository> repository = new();
+        repository.Setup(r => r.GetPodCountAsync(It.IsAny<Guid>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException());
+        repository.Setup(r => r.GetConfigAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException());
+        var settings = new WolverineSettings { RegistrationListenerCount = 10, OutboundListenerCount = 1, ValidationListenerCount = 0 };
+
+        Assert.Equal((5, 1, 0), await CreateService(repository).GetListenerCountsAsync(settings, RefreshInterval, CancellationToken.None));
     }
 
     [Fact]

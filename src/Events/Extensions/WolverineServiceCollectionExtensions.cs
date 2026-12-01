@@ -1,5 +1,7 @@
+using System;
 using System.Diagnostics.CodeAnalysis;
 
+using Altinn.Platform.Events.BackgroundServices;
 using Altinn.Platform.Events.Configuration;
 using Altinn.Platform.Events.Wolverine.Commands;
 using Altinn.Platform.Events.Wolverine.Policies;
@@ -27,6 +29,7 @@ public static class WolverineServiceCollectionExtensions
     public static void AddWolverineServices(this IServiceCollection services, IConfiguration config, IHostEnvironment env)
     {
         WolverineSettings wolverineSettings = config.GetSection("WolverineSettings").Get<WolverineSettings>() ?? new WolverineSettings();
+        bool dynamicListeners = config.GetValue<bool>("PostgreSQLSettings:EnableDBConnection");
 
         services.AddWolverine(opts =>
         {
@@ -38,11 +41,18 @@ public static class WolverineServiceCollectionExtensions
                 AddOutboundPublisher(wolverineSettings, opts);
                 AddValidationPublisher(wolverineSettings, opts);
 
-                AddRegistrationListener(wolverineSettings, opts);
-                AddOutboundListener(wolverineSettings, opts);
-                AddValidationListener(wolverineSettings, opts);
+                AddRegistrationListener(wolverineSettings, opts, dynamicListeners);
+                AddOutboundListener(wolverineSettings, opts, dynamicListeners);
+                AddValidationListener(wolverineSettings, opts, dynamicListeners);
             }
         });
+
+        if (dynamicListeners &&
+            (wolverineSettings.EnableRegistrationListener || wolverineSettings.EnableOutboundListener || wolverineSettings.EnableValidationListener))
+        {
+            services.AddSingleton(wolverineSettings);
+            services.AddHostedService<WolverineListenerConfigurationService>();
+        }
 
         RegisterRegistrationEventPublisher(services, wolverineSettings);
         RegisterSubscriptionValidationPublisher(services, wolverineSettings);
@@ -79,7 +89,7 @@ public static class WolverineServiceCollectionExtensions
             .SendInline();
     }
 
-    private static void AddRegistrationListener(WolverineSettings settings, WolverineOptions opts)
+    private static void AddRegistrationListener(WolverineSettings settings, WolverineOptions opts, bool dynamicListeners)
     {
         if (!settings.EnableRegistrationListener)
         {
@@ -87,12 +97,12 @@ public static class WolverineServiceCollectionExtensions
         }
 
         opts.ListenToAzureServiceBusQueue(settings.RegistrationQueueName)
-            .ListenerCount(settings.RegistrationListenerCount)
+            .ListenerCount(dynamicListeners ? Math.Max(1, settings.RegistrationListenerCount) : settings.RegistrationListenerCount)
             .ProcessInline();
         opts.Policies.Add(new RegistrationEventHandlerPolicy(settings));
     }
 
-    private static void AddOutboundListener(WolverineSettings settings, WolverineOptions opts)
+    private static void AddOutboundListener(WolverineSettings settings, WolverineOptions opts, bool dynamicListeners)
     {
         if (!settings.EnableOutboundListener)
         {
@@ -100,12 +110,12 @@ public static class WolverineServiceCollectionExtensions
         }
 
         opts.ListenToAzureServiceBusQueue(settings.OutboundQueueName)
-            .ListenerCount(settings.OutboundListenerCount)
+            .ListenerCount(dynamicListeners ? Math.Max(1, settings.OutboundListenerCount) : settings.OutboundListenerCount)
             .ProcessInline();
         opts.Policies.Add(new OutboundEventHandlerPolicy(settings));
     }
 
-    private static void AddValidationListener(WolverineSettings settings, WolverineOptions opts)
+    private static void AddValidationListener(WolverineSettings settings, WolverineOptions opts, bool dynamicListeners)
     {
         if (!settings.EnableValidationListener)
         {
@@ -113,7 +123,7 @@ public static class WolverineServiceCollectionExtensions
         }
 
         opts.ListenToAzureServiceBusQueue(settings.ValidationQueueName)
-            .ListenerCount(settings.ValidationListenerCount)
+            .ListenerCount(dynamicListeners ? Math.Max(1, settings.ValidationListenerCount) : settings.ValidationListenerCount)
             .ProcessInline();
         opts.Policies.Add(new ValidationEventHandlerPolicy(settings));
     }

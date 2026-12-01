@@ -32,6 +32,7 @@ public class IntegrationTestWebApplicationFactory(IntegrationTestContainersFixtu
     private readonly IntegrationTestContainersFixture _fixture = fixture;
     private IHost _host = null!;
     private readonly List<Action<IServiceCollection>> _configureTestServices = [];
+    private readonly Dictionary<string, string?> _configurationOverrides = new();
 
     public WolverineSettings WolverineSettings { get; private set; } = null!;
 
@@ -48,6 +49,13 @@ public class IntegrationTestWebApplicationFactory(IntegrationTestContainersFixtu
     public IntegrationTestWebApplicationFactory ConfigureTestServices(Action<IServiceCollection> configure)
     {
         _configureTestServices.Add(configure);
+        return this;
+    }
+
+    /// <summary>Overrides a host configuration value before the factory is initialized.</summary>
+    public IntegrationTestWebApplicationFactory WithConfiguration(string key, string value)
+    {
+        _configurationOverrides[key] = value;
         return this;
     }
 
@@ -75,6 +83,7 @@ public class IntegrationTestWebApplicationFactory(IntegrationTestContainersFixtu
                 ["EventsProcessingSettings:TaskCount"] = "0"
             };
             config.AddInMemoryCollection(testConfigOverrides);
+            config.AddInMemoryCollection(_configurationOverrides);
         });
 
         builder.ConfigureServices((context, services) =>

@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Altinn.Platform.Events.Configuration;
 using Altinn.Platform.Events.Repository;
 using Altinn.Platform.Events.Services.Interfaces;
 
@@ -26,6 +27,9 @@ public sealed class DynamicConfigService : IDynamicConfigService
 
     private int _podCount = 2;
     private int? _taskCountOverride;
+    private int? _registrationOverride;
+    private int? _outboundOverride;
+    private int? _validationOverride;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DynamicConfigService"/> class.
@@ -64,6 +68,30 @@ public sealed class DynamicConfigService : IDynamicConfigService
         }
     }
 
+    /// <inheritdoc/>
+    public async Task<(int Registration, int Outbound, int Validation)> GetListenerCountsAsync(
+        WolverineSettings settings,
+        TimeSpan refreshInterval,
+        CancellationToken cancellationToken)
+    {
+        await _refreshLock.WaitAsync(cancellationToken);
+        try
+        {
+            await RefreshPodCountAsync(refreshInterval, cancellationToken);
+            await RefreshTaskCountOverrideAsync(cancellationToken);
+            return (
+                PerPodCount(_registrationOverride ?? settings.RegistrationListenerCount),
+                PerPodCount(_outboundOverride ?? settings.OutboundListenerCount),
+                PerPodCount(_validationOverride ?? settings.ValidationListenerCount));
+        }
+        finally
+        {
+            _refreshLock.Release();
+        }
+    }
+
+    private int PerPodCount(int count) => count <= 0 ? 0 : Math.Max(count, _podCount) / _podCount;
+
     private async Task RefreshPodCountAsync(TimeSpan refreshInterval, CancellationToken cancellationToken)
     {
         try
@@ -88,36 +116,10 @@ public sealed class DynamicConfigService : IDynamicConfigService
         try
         {
             IReadOnlyDictionary<string, string> configuration = await _repository.GetConfigAsync(cancellationToken);
-            bool foundTaskCount = false;
-            string taskCountValue = string.Empty;
-
-            foreach (KeyValuePair<string, string> setting in configuration)
-            {
-                if (string.Equals(setting.Key, TaskCountConfigKey, StringComparison.OrdinalIgnoreCase))
-                {
-                    foundTaskCount = true;
-                    taskCountValue = setting.Value;
-                    break;
-                }
-            }
-
-            if (!foundTaskCount)
-            {
-                _taskCountOverride = null;
-                return;
-            }
-
-            if (int.TryParse(taskCountValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out int taskCount)
-                && taskCount >= 0)
-            {
-                _taskCountOverride = taskCount;
-                return;
-            }
-
-            _taskCountOverride = null;
-            _logger.LogWarning(
-                "Ignoring invalid dynamic task count value {TaskCountValue}; using static configuration.",
-                taskCountValue);
+            _taskCountOverride = GetOverride(configuration, TaskCountConfigKey, "task count");
+            _registrationOverride = GetOverride(configuration, "WolverineSettings:RegistrationListenerCount", "registration listener count");
+            _outboundOverride = GetOverride(configuration, "WolverineSettings:OutboundListenerCount", "outbound listener count");
+            _validationOverride = GetOverride(configuration, "WolverineSettings:ValidationListenerCount", "validation listener count");
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -125,7 +127,28 @@ public sealed class DynamicConfigService : IDynamicConfigService
         }
         catch (Exception exception)
         {
-            _logger.LogError(exception, "Failed to refresh Events dynamic configuration; retaining the last successful task count override.");
+            _logger.LogError(exception, "Failed to refresh Events dynamic configuration; retaining the last successful overrides.");
         }
+    }
+
+    private int? GetOverride(IReadOnlyDictionary<string, string> configuration, string key, string description)
+    {
+        foreach (KeyValuePair<string, string> setting in configuration)
+        {
+            if (!string.Equals(setting.Key, key, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (int.TryParse(setting.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int count) && count >= 0)
+            {
+                return count;
+            }
+
+            _logger.LogWarning("Ignoring invalid dynamic {CountDescription} value {CountValue}; using static configuration.", description, setting.Value);
+            break;
+        }
+
+        return null;
     }
 }
