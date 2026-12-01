@@ -16,19 +16,26 @@ namespace Altinn.Platform.Events.Tests.TestingUtils
     public class NpgsqlProcessorTests
     {
         [Theory]
-        [InlineData(99, false, false)]
-        [InlineData(100, false, true)]
-        [InlineData(101, false, true)]
-        [InlineData(1, true, true)]
-        public void OnEnd_OnlySuppressesRepeatedCommandsBelowThreshold(int durationMs, bool firstHash, bool recorded)
+        [InlineData(99, false, ActivityStatusCode.Unset, false)]
+        [InlineData(99, false, ActivityStatusCode.Ok, false)]
+        [InlineData(99, false, ActivityStatusCode.Error, true)]
+        [InlineData(100, false, ActivityStatusCode.Error, true)]
+        [InlineData(101, false, ActivityStatusCode.Error, true)]
+        [InlineData(100, false, ActivityStatusCode.Unset, true)]
+        [InlineData(101, false, ActivityStatusCode.Ok, true)]
+        [InlineData(1, true, ActivityStatusCode.Ok, true)]
+        [InlineData(1, true, ActivityStatusCode.Error, true)]
+        public void OnEnd_SuppressesOnlyShortRepeatedNonErrorCommands(int durationMs, bool firstHash, ActivityStatusCode status, bool recorded)
         {
             using var processor = CreateProcessor();
             using var activity = CreateStoppedActivity("postgresql query", durationMs);
             activity.SetCustomProperty("firsthash", firstHash);
+            activity.SetStatus(status);
 
             processor.OnEnd(activity);
 
             Assert.Equal(recorded, activity.Recorded);
+            Assert.Equal(status, activity.Status);
             Assert.Null(activity.GetCustomProperty("firsthash"));
         }
 
@@ -198,6 +205,18 @@ namespace Altinn.Platform.Events.Tests.TestingUtils
             Assert.Equal("eventsdb", exporter.Last.DisplayName);
             Assert.Null(exporter.Last.GetTagItem("Parameters"));
             Assert.Null(exporter.Last.GetCustomProperty("firsthash"));
+
+            using (var failed = source.StartActivity("postgresql query", ActivityKind.Client))
+            {
+                Assert.NotNull(failed);
+                enricher.Enrich(failed, command);
+                failed.SetStatus(ActivityStatusCode.Error, "database error");
+            }
+
+            Assert.Equal(2, exporter.Count);
+            Assert.Equal(ActivityStatusCode.Error, exporter.Last.Status);
+            Assert.Equal("database error", exporter.Last.StatusDescription);
+            Assert.Null(exporter.Last.GetTagItem("Parameters"));
         }
 
         [Fact]

@@ -21,7 +21,7 @@ namespace Altinn.Platform.Events.Configuration
         public bool LogParameters { get; set; } = false;
 
         /// <summary>
-        /// Minimum duration, in milliseconds, for repeated SQL commands to be recorded in telemetry.
+        /// Minimum duration, in milliseconds, for repeated non-error SQL commands to be recorded in telemetry.
         /// </summary>
         public int TelemetryMinDurationMs { get; set; } = 100;
 

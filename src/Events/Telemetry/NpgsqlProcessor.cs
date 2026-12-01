@@ -9,7 +9,7 @@ using OpenTelemetry;
 namespace Altinn.Platform.Events.Telemetry
 {
     /// <summary>
-    /// Suppresses short repeated database spans and aggregates database statistics on root activities.
+    /// Suppresses short repeated non-error database spans and aggregates database statistics on root activities.
     /// </summary>
     /// <param name="postgreSqlSettings">Database telemetry settings.</param>
     public class NpgsqlProcessor(PostgreSqlSettings postgreSqlSettings) : BaseProcessor<Activity>
@@ -26,7 +26,7 @@ namespace Altinn.Platform.Events.Telemetry
             {
                 var minimumDuration = TimeSpan.FromMilliseconds(postgreSqlSettings.TelemetryMinDurationMs);
                 bool isFirstHash = data.GetCustomProperty("firsthash") is true;
-                if (data.Duration < minimumDuration && !isFirstHash)
+                if (data.Duration < minimumDuration && !isFirstHash && data.Status != ActivityStatusCode.Error)
                 {
                     data.ActivityTraceFlags &= ~ActivityTraceFlags.Recorded;
                 }
