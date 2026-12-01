@@ -138,28 +138,41 @@ namespace Altinn.Platform.Events.Tests.TestingUtils
             Assert.Null(root.GetTagItem("db.stats"));
         }
 
-        [Fact]
-        public void OnEnd_NpgsqlSource_EnrichmentAndSuppressionRunBeforeExporter()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void OnEnd_PostgreSqlActivity_EnrichmentAndSuppressionRunBeforeExporter(bool parentRecorded)
         {
-            using var source = new ActivitySource("Npgsql");
+            using var competingProvider = Sdk.CreateTracerProviderBuilder()
+                .AddSource("Npgsql")
+                .AddProcessor(CreateProcessor(minDurationMs: int.MaxValue))
+                .Build();
+            using var parent = new Activity("request").Start();
+            parent.ActivityTraceFlags = parentRecorded ? ActivityTraceFlags.Recorded : ActivityTraceFlags.None;
+
+            // Activity listeners are process-wide; application test hosts also subscribe to Npgsql.
+            using var source = new ActivitySource($"{nameof(NpgsqlProcessorTests)}.{Guid.NewGuid():N}");
             using var enricher = new DbEnricher(NullLogger<DbEnricher>.Instance, Options.Create(new PostgreSqlSettings()));
             using var exporter = new CapturingExporter();
             using var provider = Sdk.CreateTracerProviderBuilder()
-                .AddSource("Npgsql")
+                .AddSource(source.Name)
+                .SetSampler(new AlwaysOnSampler())
                 .AddProcessor(CreateProcessor(minDurationMs: int.MaxValue))
                 .AddProcessor(new SimpleActivityExportProcessor(exporter))
                 .Build();
             using var command = new NpgsqlCommand("SELECT @p");
             command.Parameters.AddWithValue("p", 42);
-            using (var first = source.StartActivity("eventsdb", ActivityKind.Client))
+            using (var first = source.StartActivity("postgresql query", ActivityKind.Client))
             {
                 Assert.NotNull(first);
+                first.DisplayName = "eventsdb";
                 enricher.Enrich(first, command);
             }
 
-            using (var repeated = source.StartActivity("eventsdb", ActivityKind.Client))
+            using (var repeated = source.StartActivity("postgresql query", ActivityKind.Client))
             {
                 Assert.NotNull(repeated);
+                repeated.DisplayName = "eventsdb";
                 enricher.Enrich(repeated, command);
             }
 
