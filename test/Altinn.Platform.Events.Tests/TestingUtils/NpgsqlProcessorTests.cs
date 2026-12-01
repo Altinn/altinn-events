@@ -1,0 +1,223 @@
+using System;
+using System.Diagnostics;
+using System.Linq;
+using Altinn.Platform.Events.Configuration;
+using Altinn.Platform.Events.Extensions;
+using Altinn.Platform.Events.Telemetry;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Npgsql;
+using OpenTelemetry;
+using OpenTelemetry.Trace;
+using Xunit;
+
+namespace Altinn.Platform.Events.Tests.TestingUtils
+{
+    public class NpgsqlProcessorTests
+    {
+        [Theory]
+        [InlineData(99, false, false)]
+        [InlineData(100, false, true)]
+        [InlineData(101, false, true)]
+        [InlineData(1, true, true)]
+        public void OnEnd_OnlySuppressesRepeatedCommandsBelowThreshold(int durationMs, bool firstHash, bool recorded)
+        {
+            using var processor = CreateProcessor();
+            using var activity = CreateStoppedActivity("postgresql query", durationMs);
+            activity.SetCustomProperty("firsthash", firstHash);
+
+            processor.OnEnd(activity);
+
+            Assert.Equal(recorded, activity.Recorded);
+            Assert.Null(activity.GetCustomProperty("firsthash"));
+        }
+
+        [Theory]
+        [InlineData(false, false, 99, false)]
+        [InlineData(false, false, 100, true)]
+        [InlineData(true, false, 99, true)]
+        [InlineData(false, true, 99, true)]
+        public void OnEnd_ParameterRetention_FollowsDurationAndDiagnosticSettings(bool logSql, bool logParameters, int durationMs, bool retained)
+        {
+            using var processor = CreateProcessor(logSql, logParameters);
+            using var activity = CreateStoppedActivity("postgresql query", durationMs);
+            activity.SetTag("Parameters", "parameters");
+            activity.SetTag("db.command.parameters", "parameters");
+
+            processor.OnEnd(activity);
+
+            Assert.Equal(retained ? "parameters" : null, activity.GetTagItem("Parameters"));
+            Assert.Equal(retained ? "parameters" : null, activity.GetTagItem("db.command.parameters"));
+        }
+
+        [Fact]
+        public void OnEnd_UnrelatedActivity_IsNotSuppressedOrSanitized()
+        {
+            using var processor = CreateProcessor();
+            using var activity = CreateStoppedActivity("http request", 1);
+            activity.SetTag("Parameters", "keep");
+
+            processor.OnEnd(activity);
+
+            Assert.True(activity.Recorded);
+            Assert.Equal("keep", activity.GetTagItem("Parameters"));
+            Assert.Null(activity.GetTagItem("db.stats"));
+        }
+
+        [Fact]
+        public void OnEnd_InheritedFirstHashBaggage_DoesNotKeepRepeatedSpan()
+        {
+            using var processor = CreateProcessor();
+            using var root = new Activity("request").Start();
+            root.SetBaggage("firsthash", "true");
+            using var child = CreateStoppedActivity("postgresql query", 1);
+
+            processor.OnEnd(child);
+
+            Assert.False(child.Recorded);
+            Assert.Equal("true", root.GetBaggageItem("firsthash"));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void OnEnd_NestedRepeatedCommands_AggregatesDurationsAndOptionalParametersAndCleansTemporaryState(bool logParameters)
+        {
+            const string firstParameters = "[{\"Value\":\"value:with#delimiters;\"}]";
+            const string secondParameters = "[{\"Value\":2}]";
+            using var processor = CreateProcessor(logParameters: logParameters);
+            using var root = new Activity("request").Start();
+            root.SetBaggage("unrelated", "keep");
+            root.SetCustomProperty("unrelated", "keep local");
+            using var nested = new Activity("nested").Start();
+            using var first = CreateStoppedActivity("postgresql query", 10);
+            first.SetTag("db.hash", "same-hash");
+            first.SetTag("Parameters", firstParameters);
+            processor.OnEnd(first);
+            using var second = CreateStoppedActivity("postgresql query", 20);
+            second.SetTag("db.hash", "same-hash");
+            second.SetTag("Parameters", secondParameters);
+            processor.OnEnd(second);
+            var entries = root.Baggage.Where(b => b.Key.StartsWith("npgsql.processor.hash.", StringComparison.Ordinal)).ToList();
+            var firstEntry = Assert.Single(entries, e => e.Value == "same-hash:10");
+            var secondEntry = Assert.Single(entries, e => e.Value == "same-hash:20");
+            Assert.Equal(logParameters ? firstParameters : null, root.GetCustomProperty(firstEntry.Key));
+            Assert.Equal(logParameters ? secondParameters : null, root.GetCustomProperty(secondEntry.Key));
+            using (var outgoing = new Activity("outgoing").Start())
+            {
+                Assert.DoesNotContain(outgoing.Baggage, b => b.Value.Contains("Value", StringComparison.Ordinal));
+                Assert.Null(outgoing.GetCustomProperty(firstEntry.Key));
+            }
+
+            processor.OnEnd(root);
+
+            string stats = Assert.IsType<string>(root.GetTagItem("db.stats"));
+            string firstStat = $"same-hash:10{(logParameters ? $"#{firstParameters}" : string.Empty)}";
+            string secondStat = $"same-hash:20{(logParameters ? $"#{secondParameters}" : string.Empty)}";
+            string header = $"Count: 2, tot dur: 30ms, avg dur: 15ms, hashes:duration:{(logParameters ? "#params" : string.Empty)} ";
+            Assert.Contains(stats, new[] { $"{header}{firstStat};{secondStat}", $"{header}{secondStat};{firstStat}" });
+            Assert.All(entries, e => Assert.Null(root.GetCustomProperty(e.Key)));
+            var remaining = Assert.Single(root.Baggage);
+            Assert.Equal("unrelated", remaining.Key);
+            Assert.Equal("keep", remaining.Value);
+            Assert.Equal("keep local", root.GetCustomProperty("unrelated"));
+            Assert.Null(nested.GetTagItem("db.stats"));
+        }
+
+        [Fact]
+        public void OnEnd_CommandWithoutHash_DoesNotAddStats()
+        {
+            using var processor = CreateProcessor();
+            using var root = new Activity("request").Start();
+            using var child = CreateStoppedActivity("postgresql query", 10);
+
+            processor.OnEnd(child);
+            processor.OnEnd(root);
+
+            Assert.Empty(root.Baggage);
+            Assert.Null(root.GetTagItem("db.stats"));
+        }
+
+        [Fact]
+        public void OnEnd_NpgsqlSource_EnrichmentAndSuppressionRunBeforeExporter()
+        {
+            using var source = new ActivitySource("Npgsql");
+            using var enricher = new DbEnricher(NullLogger<DbEnricher>.Instance, Options.Create(new PostgreSqlSettings()));
+            using var exporter = new CapturingExporter();
+            using var provider = Sdk.CreateTracerProviderBuilder()
+                .AddSource("Npgsql")
+                .AddProcessor(CreateProcessor(minDurationMs: int.MaxValue))
+                .AddProcessor(new SimpleActivityExportProcessor(exporter))
+                .Build();
+            using var command = new NpgsqlCommand("SELECT @p");
+            command.Parameters.AddWithValue("p", 42);
+            using (var first = source.StartActivity("eventsdb", ActivityKind.Client))
+            {
+                Assert.NotNull(first);
+                enricher.Enrich(first, command);
+            }
+
+            using (var repeated = source.StartActivity("eventsdb", ActivityKind.Client))
+            {
+                Assert.NotNull(repeated);
+                enricher.Enrich(repeated, command);
+            }
+
+            Assert.Equal(1, exporter.Count);
+            Assert.NotNull(exporter.Last);
+            Assert.Equal("SELECT @p", exporter.Last.GetTagItem("db.statement0"));
+            Assert.Equal("eventsdb", exporter.Last.DisplayName);
+            Assert.Null(exporter.Last.GetTagItem("Parameters"));
+            Assert.Null(exporter.Last.GetCustomProperty("firsthash"));
+        }
+
+        [Fact]
+        public void PostgreSqlSettings_Defaults_MatchNotifications()
+        {
+            var settings = new PostgreSqlSettings();
+
+            Assert.Equal(100, settings.TelemetryMinDurationMs);
+            Assert.False(settings.TelemetryAlwaysLogSqlText);
+            Assert.False(settings.TelemetryAlwaysLogSqlParameters);
+            Assert.False(settings.LogParameters);
+            Assert.Null(settings.TelemetryAlternateDbProviderName);
+        }
+
+        private static NpgsqlProcessor CreateProcessor(bool logSql = false, bool logParameters = false, int minDurationMs = 100)
+        {
+            return new NpgsqlProcessor(new PostgreSqlSettings
+            {
+                TelemetryMinDurationMs = minDurationMs,
+                TelemetryAlwaysLogSqlText = logSql,
+                TelemetryAlwaysLogSqlParameters = logParameters
+            });
+        }
+
+        private static Activity CreateStoppedActivity(string name, int durationMs)
+        {
+            var activity = new Activity(name).Start();
+            activity.ActivityTraceFlags = ActivityTraceFlags.Recorded;
+            activity.SetEndTime(activity.StartTimeUtc.AddMilliseconds(durationMs));
+            activity.Stop();
+            return activity;
+        }
+
+        private sealed class CapturingExporter : BaseExporter<Activity>
+        {
+            public int Count { get; private set; }
+
+            public Activity Last { get; private set; }
+
+            public override ExportResult Export(in Batch<Activity> batch)
+            {
+                foreach (var activity in batch)
+                {
+                    Count++;
+                    Last = activity;
+                }
+
+                return ExportResult.Success;
+            }
+        }
+    }
+}
