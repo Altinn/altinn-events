@@ -33,21 +33,33 @@ namespace Altinn.Platform.Events.Tests.TestingUtils
         }
 
         [Theory]
-        [InlineData(false, false, 99, false)]
-        [InlineData(false, false, 100, true)]
-        [InlineData(true, false, 99, true)]
-        [InlineData(false, true, 99, true)]
-        public void OnEnd_ParameterRetention_FollowsDurationAndDiagnosticSettings(bool logSql, bool logParameters, int durationMs, bool retained)
+        [InlineData(false, false, false, 99)]
+        [InlineData(false, false, false, 100)]
+        [InlineData(false, false, true, 99)]
+        [InlineData(false, false, true, 100)]
+        [InlineData(false, true, false, 99)]
+        [InlineData(false, true, false, 100)]
+        [InlineData(false, true, true, 99)]
+        [InlineData(false, true, true, 100)]
+        [InlineData(true, false, false, 99)]
+        [InlineData(true, false, false, 100)]
+        [InlineData(true, false, true, 99)]
+        [InlineData(true, false, true, 100)]
+        [InlineData(true, true, false, 99)]
+        [InlineData(true, true, false, 100)]
+        [InlineData(true, true, true, 99)]
+        [InlineData(true, true, true, 100)]
+        public void OnEnd_ParameterRetention_OnlyDependsOnDbActivitySetting(bool logSql, bool logParameters, bool logDbParameters, int durationMs)
         {
-            using var processor = CreateProcessor(logSql, logParameters);
+            using var processor = CreateProcessor(logSql, logParameters, logDbParameters: logDbParameters);
             using var activity = CreateStoppedActivity("postgresql query", durationMs);
             activity.SetTag("Parameters", "parameters");
             activity.SetTag("db.command.parameters", "parameters");
 
             processor.OnEnd(activity);
 
-            Assert.Equal(retained ? "parameters" : null, activity.GetTagItem("Parameters"));
-            Assert.Equal(retained ? "parameters" : null, activity.GetTagItem("db.command.parameters"));
+            Assert.Equal(logDbParameters ? "parameters" : null, activity.GetTagItem("Parameters"));
+            Assert.Equal(logDbParameters ? "parameters" : null, activity.GetTagItem("db.command.parameters"));
         }
 
         [Fact]
@@ -79,13 +91,15 @@ namespace Altinn.Platform.Events.Tests.TestingUtils
         }
 
         [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        public void OnEnd_NestedRepeatedCommands_AggregatesDurationsAndOptionalParametersAndCleansTemporaryState(bool logParameters)
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public void OnEnd_NestedRepeatedCommands_AggregatesDurationsAndOptionalParametersAndCleansTemporaryState(bool logParameters, bool logDbParameters)
         {
             const string firstParameters = "[{\"Value\":\"value:with#delimiters;\"}]";
             const string secondParameters = "[{\"Value\":2}]";
-            using var processor = CreateProcessor(logParameters: logParameters);
+            using var processor = CreateProcessor(logParameters: logParameters, logDbParameters: logDbParameters);
             using var root = new Activity("request").Start();
             root.SetBaggage("unrelated", "keep");
             root.SetCustomProperty("unrelated", "keep local");
@@ -103,6 +117,8 @@ namespace Altinn.Platform.Events.Tests.TestingUtils
             var secondEntry = Assert.Single(entries, e => e.Value == "same-hash:20");
             Assert.Equal(logParameters ? firstParameters : null, root.GetCustomProperty(firstEntry.Key));
             Assert.Equal(logParameters ? secondParameters : null, root.GetCustomProperty(secondEntry.Key));
+            Assert.Equal(logDbParameters ? firstParameters : null, first.GetTagItem("Parameters"));
+            Assert.Equal(logDbParameters ? secondParameters : null, second.GetTagItem("Parameters"));
             using (var outgoing = new Activity("outgoing").Start())
             {
                 Assert.DoesNotContain(outgoing.Baggage, b => b.Value.Contains("Value", StringComparison.Ordinal));
@@ -185,24 +201,26 @@ namespace Altinn.Platform.Events.Tests.TestingUtils
         }
 
         [Fact]
-        public void PostgreSqlSettings_Defaults_MatchNotifications()
+        public void PostgreSqlSettings_Defaults_DisableSqlParameterLogging()
         {
             var settings = new PostgreSqlSettings();
 
             Assert.Equal(100, settings.TelemetryMinDurationMs);
             Assert.False(settings.TelemetryAlwaysLogSqlText);
-            Assert.False(settings.TelemetryAlwaysLogSqlParameters);
+            Assert.False(settings.TelemetryLogSqlParametersOnParent);
+            Assert.False(settings.TelemetryLogSqlParametersOnDbActivity);
             Assert.False(settings.LogParameters);
             Assert.Null(settings.TelemetryAlternateDbProviderName);
         }
 
-        private static NpgsqlProcessor CreateProcessor(bool logSql = false, bool logParameters = false, int minDurationMs = 100)
+        private static NpgsqlProcessor CreateProcessor(bool logSql = false, bool logParameters = false, int minDurationMs = 100, bool logDbParameters = false)
         {
             return new NpgsqlProcessor(new PostgreSqlSettings
             {
                 TelemetryMinDurationMs = minDurationMs,
                 TelemetryAlwaysLogSqlText = logSql,
-                TelemetryAlwaysLogSqlParameters = logParameters
+                TelemetryLogSqlParametersOnParent = logParameters,
+                TelemetryLogSqlParametersOnDbActivity = logDbParameters
             });
         }
 

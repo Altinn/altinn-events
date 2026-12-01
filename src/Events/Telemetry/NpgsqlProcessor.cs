@@ -33,12 +33,6 @@ namespace Altinn.Platform.Events.Telemetry
 
                 data.SetCustomProperty("firsthash", null);
 
-                if (data.Duration < minimumDuration && !postgreSqlSettings.TelemetryAlwaysLogSqlText && !postgreSqlSettings.TelemetryAlwaysLogSqlParameters)
-                {
-                    data.SetTag("db.command.parameters", null);
-                    data.SetTag("Parameters", null);
-                }
-
                 Activity parent = data.Parent;
                 while (parent != null && !IsRequestDbOwner(parent))
                 {
@@ -49,13 +43,19 @@ namespace Altinn.Platform.Events.Telemetry
                 if (parent != null && !string.IsNullOrEmpty(hash))
                 {
                     string key = $"{_dbStatsBaggagePrefix}{Guid.CreateVersion7()}";
-                    if (postgreSqlSettings.TelemetryAlwaysLogSqlParameters && data.GetTagItem("Parameters") is string parameters)
+                    if (postgreSqlSettings.TelemetryLogSqlParametersOnParent && data.GetTagItem("Parameters") is string parameters)
                     {
                         // Parameter values must not propagate to outgoing requests via baggage.
                         parent.SetCustomProperty(key, parameters);
                     }
 
                     parent.SetBaggage(key, $"{hash}:{data.Duration.TotalMilliseconds.ToString("F0", CultureInfo.InvariantCulture)}");
+                }
+
+                if (!postgreSqlSettings.TelemetryLogSqlParametersOnDbActivity)
+                {
+                    data.SetTag("db.command.parameters", null);
+                    data.SetTag("Parameters", null);
                 }
             }
 
@@ -76,7 +76,7 @@ namespace Altinn.Platform.Events.Telemetry
                     }
 
                     entries.Append(entry.Value);
-                    if (postgreSqlSettings.TelemetryAlwaysLogSqlParameters && data.GetCustomProperty(entry.Key) is string parameters)
+                    if (postgreSqlSettings.TelemetryLogSqlParametersOnParent && data.GetCustomProperty(entry.Key) is string parameters)
                     {
                         entries.Append('#').Append(parameters);
                     }
@@ -94,7 +94,7 @@ namespace Altinn.Platform.Events.Telemetry
                 if (stats.Count > 0)
                 {
                     string value = $"Count: {stats.Count}, tot dur: {totalDuration:N0}ms, avg dur: {totalDuration / stats.Count:N0}ms," +
-                                   $" hashes:duration:{(postgreSqlSettings.TelemetryAlwaysLogSqlParameters ? "#params" : null)} {entries}";
+                                   $" hashes:duration:{(postgreSqlSettings.TelemetryLogSqlParametersOnParent ? "#params" : null)} {entries}";
                     data.SetTag("db.stats", value);
                 }
             }

@@ -31,9 +31,14 @@ namespace Altinn.Platform.Events.Configuration
         public bool TelemetryAlwaysLogSqlText { get; set; } = false;
 
         /// <summary>
-        /// Gets or sets a value indicating whether SQL parameters are retained for short operations and request statistics.
+        /// Gets or sets a value indicating whether SQL parameters are included in parent activity statistics.
         /// </summary>
-        public bool TelemetryAlwaysLogSqlParameters { get; set; } = false;
+        public bool TelemetryLogSqlParametersOnParent { get; set; } = false;
+
+        /// <summary>
+        /// Gets or sets a value indicating whether SQL parameters are retained on database activities after parent aggregation.
+        /// </summary>
+        public bool TelemetryLogSqlParametersOnDbActivity { get; set; } = false;
 
         /// <summary>
         /// Gets or sets the alternate database provider name reported by telemetry.
