@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,9 +15,9 @@ using Microsoft.Extensions.Options;
 namespace Altinn.Platform.Events.BackgroundServices;
 
 /// <summary>
-/// Polls for registered events and forwards them to outbound delivery. Runs <see cref="EventsProcessingSettings.TaskCount"/>
-/// concurrent polling loops, each resolving a scoped <see cref="IRegisteredEventsProcessingService"/>
-/// per iteration.
+/// Polls for registered events and forwards them to outbound delivery. Distributes the configured
+/// <see cref="EventsProcessingSettings.TaskCount"/> across active pods, with each polling loop resolving
+/// a scoped <see cref="IRegisteredEventsProcessingService"/> per iteration.
 /// </summary>
 /// <remarks>
 /// Only the first (primary) task polls unconditionally. Additional tasks stay idle until the
@@ -28,43 +29,122 @@ namespace Altinn.Platform.Events.BackgroundServices;
 public class RegisteredEventsBackgroundService(
     IServiceScopeFactory serviceScopeFactory,
     IOptions<EventsProcessingSettings> settings,
-    ILogger<RegisteredEventsBackgroundService> logger) : BackgroundService
+    ILogger<RegisteredEventsBackgroundService> logger,
+    IDynamicConfigService dynamicConfigService = null) : BackgroundService
 {
+    private static readonly TimeSpan _refreshInterval = TimeSpan.FromMinutes(1);
     private readonly EventsProcessingSettings _settings = settings.Value;
     private readonly ManyEventsLately _manyEventsLately = new();
+    private readonly List<Worker> _workers = new();
 
     /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (_settings.TaskCount <= 0)
+        try
         {
-            // No tasks configured: processing is effectively disabled. Useful for tests
-            // that don't want the background service running.
-            return;
+            using PeriodicTimer timer = new(_refreshInterval);
+            do
+            {
+                try
+                {
+                    await RefreshWorkersAsync(stoppingToken);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception e)
+                {
+                    logger.LogError(e, "// RegisteredEventsBackgroundService // Failed to refresh worker configuration; retaining the current workers.");
+                }
+            }
+            while (await timer.WaitForNextTickAsync(stoppingToken));
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            await ReconcileWorkersAsync(0, CancellationToken.None);
+        }
+    }
+
+    /// <summary>
+    /// Refreshes the cluster configuration and reconciles this pod's workers.
+    /// </summary>
+    /// <param name="stoppingToken">Token used to cancel the refresh and workers.</param>
+    internal async Task RefreshWorkersAsync(CancellationToken stoppingToken)
+    {
+        int desiredCount = Math.Max(0, _settings.TaskCount);
+        if (dynamicConfigService != null)
+        {
+            var (taskCount, podCount) = await dynamicConfigService.GetDynamicConfigAsync(_settings.TaskCount, _refreshInterval, stoppingToken);
+            desiredCount = taskCount / podCount;
         }
 
-        while (!stoppingToken.IsCancellationRequested)
+        await ReconcileWorkersAsync(desiredCount, stoppingToken);
+    }
+
+    private async Task ReconcileWorkersAsync(int desiredCount, CancellationToken stoppingToken)
+    {
+        if (desiredCount > 0 && !stoppingToken.IsCancellationRequested && _workers.Any(worker => worker.Task.IsCompleted))
         {
+            logger.LogError("// RegisteredEventsBackgroundService // A processing worker stopped unexpectedly; restarting the worker group.");
+            await StopWorkersAsync(0);
+        }
+
+        if (desiredCount < _workers.Count)
+        {
+            await StopWorkersAsync(desiredCount);
+        }
+
+        while (_workers.Count < desiredCount && !stoppingToken.IsCancellationRequested)
+        {
+            bool isPrimary = _workers.Count == 0;
+            CancellationTokenSource cancellation = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+            Task task = Task.Run(() => RunProcessingLoop(isPrimary, cancellation.Token));
+            _workers.Add(new Worker(cancellation, task));
+        }
+    }
+
+    private async Task StopWorkersAsync(int firstWorkerToStop)
+    {
+        if (firstWorkerToStop < _workers.Count)
+        {
+            var removedWorkers = _workers.GetRange(firstWorkerToStop, _workers.Count - firstWorkerToStop);
+            foreach (var worker in removedWorkers)
+            {
+                worker.Cancellation.Cancel();
+            }
+
             try
             {
-                Task[] tasks = Enumerable.Range(0, _settings.TaskCount)
-                    .Select(i => RunProcessingLoop(isFirstInstance: i == 0, stoppingToken))
-                    .ToArray();
-
-                await Task.WhenAll(tasks);
+                await Task.WhenAll(removedWorkers.Select(worker => worker.Task));
             }
-            catch (Exception e)
+            catch (OperationCanceledException) when (removedWorkers.All(worker => !worker.Task.IsFaulted))
             {
-                if (stoppingToken.IsCancellationRequested)
+            }
+            catch (Exception exception)
+            {
+                logger.LogError(exception, "// RegisteredEventsBackgroundService // A processing worker failed.");
+            }
+            finally
+            {
+                foreach (var worker in removedWorkers)
                 {
-                    throw;
+                    worker.Cancellation.Dispose();
                 }
 
-                logger.LogError(e, "// RegisteredEventsBackgroundService // ExecuteAsync // Unhandled error. Restarting processing loops after delay.");
-                await Task.Delay(TimeSpan.FromSeconds(60), stoppingToken);
+                _workers.RemoveRange(firstWorkerToStop, removedWorkers.Count);
+                if (firstWorkerToStop == 0)
+                {
+                    _manyEventsLately.Set(false);
+                }
             }
         }
     }
+
+    private sealed record Worker(CancellationTokenSource Cancellation, Task Task);
 
     private async Task RunProcessingLoop(bool isFirstInstance, CancellationToken stoppingToken)
     {
@@ -96,7 +176,14 @@ public class RegisteredEventsBackgroundService(
 
                 if (!stoppingToken.IsCancellationRequested)
                 {
-                    await Task.Delay(idleDelay, stoppingToken);
+                    try
+                    {
+                        await Task.Delay(idleDelay, stoppingToken);
+                    }
+                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                    {
+                        return;
+                    }
                 }
             }
         }

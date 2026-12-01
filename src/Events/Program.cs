@@ -177,6 +177,8 @@ void ConfigureServices(IServiceCollection services, IConfiguration config)
         services.AddHealthChecks()
             .AddNpgSql(connectionString);
 
+        services.AddSingleton<IDynamicConfigRepository, DynamicConfigRepository>();
+        services.AddSingleton<IDynamicConfigService, DynamicConfigService>();
         services.AddNpgsqlDataSource(connectionString, builder => builder
                 .EnableParameterLogging(true)
                 .EnableDynamicJson()
