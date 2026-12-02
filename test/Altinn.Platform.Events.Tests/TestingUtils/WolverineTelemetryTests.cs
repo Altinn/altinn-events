@@ -16,6 +16,7 @@ public class WolverineTelemetryTests
     [InlineData("messaging.message_type")]
     [InlineData("message_type")]
     [InlineData("wolverine.message_type")]
+    [InlineData("MESSAGING.MESSAGE_TYPE")]
     public void OnEnd_ReceiveWithMessageType_AppendsType(string tag)
     {
         using ActivityListener listener = CreateListener();
@@ -27,6 +28,21 @@ public class WolverineTelemetryTests
         new WolverineActivityNameProcessor().OnEnd(activity);
 
         Assert.Equal("ASB receive ExampleCommand", activity.DisplayName);
+    }
+
+    [Fact]
+    public void OnEnd_ReceiveWithMatchingTagVariants_UsesFirstMatch()
+    {
+        using ActivityListener listener = CreateListener();
+        using ActivitySource source = new("WolverineTelemetryTests");
+        using Activity activity = source.StartActivity("ASB receive", ActivityKind.Consumer);
+        Assert.NotNull(activity);
+        activity.SetTag("MESSAGING.MESSAGE_TYPE", "FirstCommand");
+        activity.SetTag("messaging.message_type", "SecondCommand");
+
+        new WolverineActivityNameProcessor().OnEnd(activity);
+
+        Assert.Equal("ASB receive FirstCommand", activity.DisplayName);
     }
 
     [Theory]

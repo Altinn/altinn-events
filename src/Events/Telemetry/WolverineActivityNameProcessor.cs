@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Linq;
 
 using OpenTelemetry;
 
@@ -92,14 +93,9 @@ public sealed class WolverineActivityNameProcessor : BaseProcessor<Activity>
 
     private static string GetTagValue(Activity activity, string tagName)
     {
-        foreach (var tag in activity.Tags)
-        {
-            if (string.Equals(tag.Key, tagName, StringComparison.OrdinalIgnoreCase))
-            {
-                return tag.Value;
-            }
-        }
-
-        return null;
+        return activity.Tags
+            .Where(tag => string.Equals(tag.Key, tagName, StringComparison.OrdinalIgnoreCase))
+            .Select(tag => tag.Value)
+            .FirstOrDefault();
     }
 }
