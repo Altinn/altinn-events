@@ -12,3 +12,5 @@ variables:
     value: "50884402"
   - name: AuthN_Pid
     value: "03827099790"
+  - name: WebhookReceiverUrl
+    value: https://localhost:5084/webhooks

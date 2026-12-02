@@ -1,0 +1,14 @@
+info:
+  name: Webhook receiver
+  type: folder
+  seq: 8
+
+docs: |-
+  Only for the Aspire environment (tools/aspire). The webhook receiver in wiremock-platform answers
+  each subscription as its endpoint URL says, and GET on the same path returns what it received.
+  Run the folder in order: it subscribes with ?failFirst=2, publishes an event, and checks that the
+  event failed twice and was delivered on the third attempt. See
+  tools/src/Altinn.Platform.Events.Tools.PlatformMocks/README.md#webhooks.
+
+request:
+  auth: inherit
