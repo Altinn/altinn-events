@@ -86,6 +86,7 @@ public class RegisteredEventsBackgroundService(
 
     private async Task ReconcileWorkersAsync(int desiredCount, CancellationToken stoppingToken)
     {
+        logger.LogError("Reconcile debug: desiredCount={desiredCount}, currentCount={currentCount}", desiredCount, _workers.Count);
         if (desiredCount > 0 && !stoppingToken.IsCancellationRequested && _workers.Any(worker => worker.Task.IsCompleted))
         {
             logger.LogError("// RegisteredEventsBackgroundService // A processing worker stopped unexpectedly; restarting the worker group.");

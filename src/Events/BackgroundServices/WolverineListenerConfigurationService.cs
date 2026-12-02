@@ -125,6 +125,8 @@ public sealed class WolverineListenerConfigurationService(
                 await BeginOperationAsync(uri, agent, agent.RestartAsync(), false, desiredCount, cancellationToken);
             }
 
+            logger.LogError("Wolverine debug: {Queue}, {DesiredCount}, {PreviousCount}.", queueName, desiredCount, previousCount);
+
             _pendingRestarts.Remove(uri);
             _appliedCounts[uri] = desiredCount;
             if (previousCount != desiredCount || wasDisabled)
