@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<TargetFramework>net11.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<NoWarn>$(NoWarn);1591</NoWarn>
+		<UserSecretsId>events-platform-mocks-tool-e61f3a09</UserSecretsId>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<Content Include="appsettings.json">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</Content>
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="11.0.0" />
+		<PackageReference Include="Microsoft.Extensions.Configuration.UserSecrets" Version="11.0.0" />
+		<PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
+		<PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
+		<PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
+		<PackageReference Include="WireMock.Net" Version="2.32.0" />
+		<!-- Pins WireMock.Net's transitive dependency to the version with the fix for CVE-2026-118750 (GHSA-6527-9fp8-r4x6), as in altinn-notifications. Remove when WireMock.Net brings 2.3.14 or later itself. -->
+		<PackageReference Include="Microsoft.AspNetCore.WebUtilities" Version="2.3.14" />
+	</ItemGroup>
+
+</Project>
