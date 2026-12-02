@@ -26,7 +26,10 @@ public sealed class WolverineListenerConfigurationService(
     private readonly Dictionary<Uri, int> _appliedCounts = new();
     private readonly HashSet<Uri> _disabled = new();
     private readonly HashSet<Uri> _pendingRestarts = new();
+    private readonly Dictionary<Uri, PendingOperation> _pendingOperations = new();
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
+
+    private sealed record PendingOperation(Task Task, bool IsPause, int Count);
 
     /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -93,18 +96,15 @@ public sealed class WolverineListenerConfigurationService(
             IListeningAgent agent = runtime.Endpoints.FindListeningAgent(uri)
                 ?? throw new InvalidOperationException($"Wolverine listener for {uri} was not found.");
 
+            if (_pendingOperations.TryGetValue(uri, out PendingOperation pending))
+            {
+                await CompleteOperationAsync(uri, agent, pending, cancellationToken);
+            }
+
             if (desiredCount == 0)
             {
                 // Replace any earlier Wolverine pause timer so it cannot resume a disabled listener.
-                await agent.PauseWithDrainAsync(DisabledPause);
-                if (agent.Status != ListeningStatus.Paused)
-                {
-                    throw new InvalidOperationException($"Wolverine listener for {uri} did not pause.");
-                }
-
-                _disabled.Add(uri);
-                _pendingRestarts.Remove(uri);
-                _appliedCounts[uri] = 0;
+                await BeginOperationAsync(uri, agent, agent.PauseWithDrainAsync(DisabledPause), true, 0, cancellationToken);
                 return;
             }
 
@@ -114,13 +114,7 @@ public sealed class WolverineListenerConfigurationService(
             agent.Endpoint.ListenerCount = desiredCount;
             if (wasDisabled)
             {
-                await agent.StartAsync();
-                if (agent.Status != ListeningStatus.Accepting)
-                {
-                    throw new InvalidOperationException($"Wolverine listener for {uri} did not restart.");
-                }
-
-                _disabled.Remove(uri);
+                await BeginOperationAsync(uri, agent, agent.StartAsync(), false, desiredCount, cancellationToken);
             }
             else if (previousCount != desiredCount || _pendingRestarts.Contains(uri))
             {
@@ -128,11 +122,7 @@ public sealed class WolverineListenerConfigurationService(
                 if (agent.Status == ListeningStatus.Accepting || agent.Status == ListeningStatus.Stopped)
                 {
                     _pendingRestarts.Add(uri);
-                    await agent.RestartAsync();
-                    if (agent.Status != ListeningStatus.Accepting)
-                    {
-                        throw new InvalidOperationException($"Wolverine listener for {uri} did not restart.");
-                    }
+                    await BeginOperationAsync(uri, agent, agent.RestartAsync(), false, desiredCount, cancellationToken);
                 }
             }
 
@@ -150,6 +140,54 @@ public sealed class WolverineListenerConfigurationService(
         catch (Exception exception)
         {
             logger.LogError(exception, "Failed to apply Wolverine listener count {ListenerCount} for {Queue}; will retry.", desiredCount, queueName);
+        }
+    }
+
+    private Task BeginOperationAsync(Uri uri, IListeningAgent agent, ValueTask operation, bool isPause, int count, CancellationToken cancellationToken)
+    {
+        var pending = new PendingOperation(operation.AsTask(), isPause, count);
+        _pendingOperations[uri] = pending;
+        return CompleteOperationAsync(uri, agent, pending, cancellationToken);
+    }
+
+    private async Task CompleteOperationAsync(Uri uri, IListeningAgent agent, PendingOperation pending, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await pending.Task.WaitAsync(cancellationToken);
+            ListeningStatus expected = pending.IsPause ? ListeningStatus.Paused : ListeningStatus.Accepting;
+            if (agent.Status != expected)
+            {
+                throw new InvalidOperationException($"Wolverine listener for {uri} did not {(pending.IsPause ? "pause" : "restart")}.");
+            }
+
+            if (pending.IsPause)
+            {
+                _disabled.Add(uri);
+            }
+            else
+            {
+                _disabled.Remove(uri);
+            }
+
+            _pendingRestarts.Remove(uri);
+            _appliedCounts[uri] = pending.Count;
+            _pendingOperations.Remove(uri);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // WaitAsync cannot cancel Wolverine's operation; observe a later fault even on shutdown.
+            _ = pending.Task.ContinueWith(
+                task => logger.LogError(task.Exception, "Wolverine listener operation for {Uri} failed after cancellation.", uri),
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+            throw;
+        }
+        catch
+        {
+            _pendingOperations.Remove(uri);
+            throw;
         }
     }
 }

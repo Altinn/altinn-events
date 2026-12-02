@@ -117,7 +117,10 @@ public class DynamicConfigRepositoryTests(IntegrationTestContainersFixture fixtu
             }
 
             await using var grants = admin.CreateCommand("""
-                SELECT has_table_privilege('platform_events', 'events.podstate', 'SELECT,INSERT,UPDATE,DELETE'),
+                SELECT has_table_privilege('platform_events', 'events.podstate', 'SELECT')
+                       AND has_table_privilege('platform_events', 'events.podstate', 'INSERT')
+                       AND has_table_privilege('platform_events', 'events.podstate', 'UPDATE')
+                       AND has_table_privilege('platform_events', 'events.podstate', 'DELETE'),
                        has_table_privilege('platform_events', 'events.config', 'SELECT'),
                        NOT has_table_privilege('platform_events', 'events.config', 'INSERT'),
                        has_function_privilege('platform_events', 'events.get_pod_count(uuid,interval)', 'EXECUTE'),

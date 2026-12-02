@@ -94,4 +94,66 @@ public class WolverineListenerConfigurationServiceTests
         first.Verify(x => x.RestartAsync(true), Times.Exactly(2));
         second.Verify(x => x.RestartAsync(true), Times.Once);
     }
+
+    [Theory]
+    [InlineData("pause")]
+    [InlineData("start")]
+    [InlineData("restart")]
+    public async Task RefreshAsync_CancellationStopsWaitingAndReconcilesPendingOperation(string operation)
+    {
+        var settings = new WolverineSettings { EnableRegistrationListener = true, RegistrationQueueName = "registration" };
+        int desired = operation == "start" ? 0 : operation == "pause" ? 0 : 2;
+        var config = new Mock<IDynamicConfigService>();
+        config.Setup(x => x.GetListenerCountsAsync(settings, It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => (desired, 0, 0));
+        var endpoint = new AzureServiceBusQueue(new AzureServiceBusTransport(), "registration") { ListenerCount = 5 };
+        var status = ListeningStatus.Accepting;
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var listener = new Mock<IListeningAgent>();
+        listener.SetupGet(x => x.Endpoint).Returns(endpoint);
+        listener.SetupGet(x => x.Status).Returns(() => status);
+        listener.Setup(x => x.PauseWithDrainAsync(It.IsAny<TimeSpan>())).Returns(() =>
+            new ValueTask(TransitionAsync("pause", ListeningStatus.Paused)));
+        listener.Setup(x => x.StartAsync()).Returns(() => new ValueTask(TransitionAsync("start", ListeningStatus.Accepting)));
+        listener.Setup(x => x.RestartAsync(true)).Returns(() => new ValueTask(TransitionAsync("restart", ListeningStatus.Accepting)));
+        var endpoints = new Mock<IEndpointCollection>();
+        endpoints.Setup(x => x.FindListeningAgent(endpoint.Uri)).Returns(listener.Object);
+        var runtime = new Mock<IWolverineRuntime>();
+        runtime.SetupGet(x => x.Endpoints).Returns(endpoints.Object);
+        using var service = new WolverineListenerConfigurationService(runtime.Object, config.Object, settings, NullLogger<WolverineListenerConfigurationService>.Instance);
+
+        if (operation == "start")
+        {
+            await service.RefreshAsync(CancellationToken.None);
+            desired = 2;
+        }
+
+        using var cancellation = new CancellationTokenSource();
+        Task refresh = service.RefreshAsync(cancellation.Token);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => refresh.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        desired = operation == "pause" ? 2 : 3;
+        Task nextRefresh = service.RefreshAsync(CancellationToken.None);
+        Assert.False(nextRefresh.IsCompleted);
+        finish.TrySetResult();
+        await nextRefresh.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(ListeningStatus.Accepting, status);
+        Assert.Equal(desired, endpoint.ListenerCount);
+        listener.Verify(x => x.StartAsync(), Times.Exactly(operation == "pause" || operation == "start" ? 1 : 0));
+        listener.Verify(x => x.RestartAsync(true), Times.Exactly(operation == "start" || operation == "restart" ? 1 + (operation == "restart" ? 1 : 0) : 0));
+
+        async Task TransitionAsync(string kind, ListeningStatus newStatus)
+        {
+            if (kind == operation && !entered.Task.IsCompleted)
+            {
+                entered.TrySetResult();
+                await finish.Task;
+            }
+
+            status = newStatus;
+        }
+    }
 }
