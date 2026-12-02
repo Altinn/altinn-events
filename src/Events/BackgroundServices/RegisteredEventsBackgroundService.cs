@@ -113,7 +113,7 @@ public class RegisteredEventsBackgroundService(
             var removedWorkers = _workers.GetRange(firstWorkerToStop, _workers.Count - firstWorkerToStop);
             foreach (var worker in removedWorkers)
             {
-                worker.Cancellation.Cancel();
+                await worker.Cancellation.CancelAsync();
             }
 
             try
