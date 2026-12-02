@@ -148,7 +148,7 @@ Each step is in `events.trace_log`: `EndpointValidationSuccess`, `Registered`, `
 
 Select the `Aspire` environment in the `test/bruno` collection. On every start the app host writes `test/bruno/.env.Aspire` with `TOKEN_URL`, the token issuer's credentials, and `ALTINN_SLACK_WEBHOOK` pointing to the webhook receiver. Bruno builds that read `.env.<environment name>` files use it while `Aspire` is selected. Otherwise copy the values to your `.env`.
 
-The `Webhook receiver` folder runs against the stack only: it subscribes with `{{WebhookReceiverUrl}}/bruno/<new path>?failFirst=2`, publishes an event, and checks with `GET` on the same path that the event failed twice and was delivered on the third attempt. Bruno does not trust the development certificate by itself: turn off SSL verification in Bruno's settings, or run the CLI with `--insecure`.
+The `Webhook receiver` folder runs against the stack only: it subscribes with `{{WebhookReceiverUrl}}/bruno/<new path>?failFirst=2`, publishes an event, and checks with `GET` on the same path that the event failed twice and was delivered on the third attempt. Bruno 2.12 and later trust the certificates the operating system trusts, so the receiver's https works once the development certificate is trusted (`dotnet dev-certs https --trust`). Older versions need SSL verification turned off in Bruno's settings, or `--insecure` for the CLI.
 
 The requests under `Subscriptions` have their own endpoints (webhook.site). Change them to `https://localhost:5084/webhooks/...` to see the events in `wiremock-platform`.
 
