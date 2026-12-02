@@ -2,6 +2,8 @@
 
 Console tool for inspecting App instances/events and, when needed, manually registering a CloudEvent for an App instance — e.g. when an app failed to emit an event itself, or an event subscriber needs an event resent.
 
+Requires the .NET 11.0 SDK (11.0.100 or later, as specified in the repository's `global.json`).
+
 ## Before generating anything, analyze
 
 Don't assume what's missing — check it:

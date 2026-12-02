@@ -13,7 +13,7 @@ These instructions will get you a copy of the events component up and running on
 
 ### Prerequisites
 
-1. [.NET 10.0 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
+1. [.NET 11.0 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) (11.0.100 or later, as specified in `global.json`)
 2. Newest [Git](https://git-scm.com/downloads)
 3. A code editor - we like [Visual Studio Code](https://code.visualstudio.com/download)
    - Install [Azure Functions extension](https://marketplace.visualstudio.com/items?itemName=ms-azuretools.vscode-azurefunctions). You can also install the [Azure Tools extension pack](https://marketplace.visualstudio.com/items?itemName=ms-vscode.vscode-node-azure-pack), which is recommended for working with Azure resources.
@@ -90,8 +90,12 @@ To access swagger use http://localhost:5080/swagger.
 
 ### Running functions
 
+The isolated worker targets .NET 11 and uses `Azure.Functions.Sdk` instead of
+`Microsoft.Azure.Functions.Worker.Sdk`, following the [SDK migration guide](https://www.nuget.org/packages/Azure.Functions.Sdk#readme-body-tab).
+Use Azure Functions Core Tools and a deployed Functions runtime configured to support .NET 11 isolated workers.
+
 - [Start Azurite](https://learn.microsoft.com/en-us/azure/storage/common/storage-use-azurite?tabs=visual-studio%2Cblob-storage#run-azurite)
-  
+
 Start Altinn Events Functions
 ```bash
 cd src/Events.Functions
