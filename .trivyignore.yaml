@@ -5,3 +5,6 @@ vulnerabilities:
   - id: CVE-2026-124709 # libcrypto3/libssl3
     statement: Not exploitable - the services use HTTP over TCP and do not use HTTP/3, QUIC or MsQuic (the vulnerability is in OpenSSL's QUIC server stream handling)
     expired_at: 2026-12-08 # revisit in 1 week
+  - id: CVE-2026-107494 # libcrypto3/libssl3
+    statement: Not exploitable - the services use HTTP over TCP and do not use HTTP/3, QUIC or MsQuic (the vulnerability is in OpenSSL's QUIC RETIRE_CONNECTION_ID frame handling)
+    expired_at: 2026-12-08 # revisit in 1 week
