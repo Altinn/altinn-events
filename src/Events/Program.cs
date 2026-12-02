@@ -152,12 +152,14 @@ void ConfigureServices(IServiceCollection services, IConfiguration config)
 
             tracing.AddSource(TelemetryClient.AppName);
             tracing.AddSource("Altinn.Platform.Events.RegisteredEventsProcessingService");
+            tracing.AddSource("Wolverine");
             tracing.AddAspNetCoreInstrumentation();
 
             tracing.AddHttpClientInstrumentation();
             tracing.AddNpgsql();
 
             tracing.AddProcessor(new RequestFilterProcessor(new HttpContextAccessor()));
+            tracing.AddProcessor<WolverineActivityNameProcessor>();
         });
 
     AddAzureMonitorTelemetryExporters(services, config);
