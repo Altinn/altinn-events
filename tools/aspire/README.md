@@ -9,6 +9,7 @@ The same idea as the app hosts in altinn-profile and altinn-notifications (`tool
 * [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)
 * [Aspire CLI](https://aspire.dev/get-started/install-cli/) 17 or later. Update with `aspire update --self`.
 * Docker or [Podman](https://podman.io/). Aspire uses whichever is running, or the one in `ASPIRE_CONTAINER_RUNTIME`.
+* [Azure Functions Core Tools](https://learn.microsoft.com/azure/azure-functions/functions-run-local#install-the-azure-functions-core-tools) 4.17 or later (`func`), which Aspire runs Events.Functions with. On Windows: `winget install Microsoft.Azure.FunctionsCoreTools`. Not needed when both listeners run in the API, see [Where the listeners run](#where-the-listeners-run).
 * A trusted ASP.NET Core development certificate: `dotnet dev-certs https --trust`. The webhook receiver and the local Key Vault serve https with it. On Linux, see [Trust the certificate on Linux](https://learn.microsoft.com/aspnet/core/security/enforcing-ssl#trust-https-certificate-on-linux).
 
 ## Run
@@ -31,6 +32,8 @@ The dashboard is then on `http://localhost:15080` with no login token. Use the `
 | Resource | What it is | Port |
 | :--- | :--- | :--- |
 | `api` | `src/Events`, with `ASPNETCORE_ENVIRONMENT=Development` | 5080 |
+| `functions` | `src/Events.Functions`, run with the Functions Core Tools, with the outbound and validation listeners | Aspire's choice |
+| `functions-storage` | Azurite, the Functions host's storage (`AzureWebJobsStorage`) and the retry queue | Aspire's choice |
 | `postgres` | PostgreSQL (Aspire's default image) with `platform_events_admin`/`platform_events` and `eventsdb`. The API runs the migrations when it starts. | 5440 |
 | `servicebus` | The Service Bus emulator with the queues in [`emulator/config.json`](../../emulator/config.json), and its SQL Server (`servicebus-mssql`) | 5673 |
 | `keyvault` | [Lowkey Vault](https://github.com/nagyesta/lowkey-vault) in place of Azure Key Vault | 5085 (https), 5086 (token) |
@@ -39,14 +42,23 @@ The dashboard is then on `http://localhost:15080` with no login token. Use the `
 
 * `postgres` and `servicebus` are persistent containers bound to 127.0.0.1. They keep running, with their data, when the app host stops. They have their own names and ports, so they run next to `emulator/docker-compose.yaml` and the emulators of other repositories.
 * The API waits until the containers are healthy and the mocks have started.
-* The API's **Run tests** and **Run integration tests** commands run `test/Altinn.Platform.Events.Tests` and `test/Altinn.Platform.Events.IntegrationTests`. `wiremock-platform` has one for `tools/Altinn.Platform.Events.Tools.slnx`.
-* When a file under `src` changes, the dashboard offers to rebuild the API.
+* The API's **Run tests** and **Run integration tests** commands run `test/Altinn.Platform.Events.Tests` and `test/Altinn.Platform.Events.IntegrationTests`. `functions` has one for `test/Altinn.Platform.Events.Functions.Tests`, and `wiremock-platform` one for `tools/Altinn.Platform.Events.Tools.slnx`.
+* When a file under `src/Events` or `src/Events.Functions` changes, the dashboard offers to rebuild the API or Functions.
 
-### Service Bus only, no Azurite
+### Where the listeners run
 
-All three Wolverine listeners (registration, subscription validation and outbound) run in the API, as they will once Events.Functions is gone (#1076). The publishers use Service Bus by default, and the background processor sends to `altinn.events.outbound`, so nothing uses Storage Queues and there is no Azurite. Events.Functions is not started.
+The API publishes to Service Bus and runs the registration listener. In the cluster, the outbound and subscription validation listeners run in Events.Functions today, and move to the API once subscribers have whitelisted the API's IP (#1076). The app host does the same by default, and `Listeners:Outbound` and `Listeners:Validation` move them:
 
-The flow is: `POST /events` → `altinn.events.register` → stored → `altinn.events.outbound` → webhook. A new subscription goes through `altinn.events.subscription.validation`, which sends the validation event to the endpoint and marks the subscription as validated.
+| Value | Listener runs in |
+| :--- | :--- |
+| `Functions` (default) | Events.Functions, as in the cluster today |
+| `Api` | The API, as after #1076 |
+
+With both set to `Api`, Events.Functions and Azurite are not started, and the Core Tools are not needed.
+
+The flow is: `POST /events` → `altinn.events.register` → stored → `altinn.events.outbound` → webhook. A new subscription goes through `altinn.events.subscription.validation`: the validation event is sent to the endpoint, and the subscription is marked as validated (by Functions through `PUT /subscriptions/validate/{id}` with a platform access token, or by the API itself).
+
+Nothing in the flow uses Storage Queues. The publishers use Service Bus by default, and the background processor sends to `altinn.events.outbound`. Azurite is only there because the Functions host needs storage, and Functions still sends retries of its legacy queue triggers to Queue Storage. Those triggers (`EventsRegistration`, `EventsOutbound`, `SubscriptionValidation`) are turned off.
 
 ### Key Vault
 
@@ -55,6 +67,7 @@ The API needs a vault even locally: `Altinn.Common.AccessToken` builds its Key V
 * The Key Vault SDK only talks to a vault whose host ends with the resource in the vault's auth challenge. Lowkey answers `dev.localhost`, and the development certificate covers `*.dev.localhost`. .NET resolves `*.localhost` to 127.0.0.1 itself.
 * `IDENTITY_ENDPOINT` and `IDENTITY_HEADER` make the API's `DefaultAzureCredential` get its token from Lowkey.
 * The app host puts `platform-access-token-public-cert` and `ttd-access-token-public-cert` in the vault, the public part of the test certificates in `test/Altinn.Platform.Events.Tests`. `mock-auth` signs platform access tokens with the same certificates, so app events and the other endpoints that take a `PlatformAccessToken` work.
+* It also imports `platform-access-token-private-cert`, the private key of the same `platform` certificate, which Events.Functions signs its calls to the API with.
 
 When `Altinn.Common.AccessToken` can read the certificates from files (Altinn/altinn-accesstoken#280), the vault can go.
 
@@ -74,6 +87,7 @@ Override `appsettings.json` in a git-ignored `appsettings.Local.json`.
 
 | Setting | Default | Description |
 | :--- | :--- | :--- |
+| `Listeners:Outbound`, `Listeners:Validation` | `Functions` | Where the listeners run, `Functions` or `Api`. See [Where the listeners run](#where-the-listeners-run). |
 | `Api:SubscriptionCachingLifetimeInSeconds` | `5` | How long the API caches subscriptions. It is an hour in the API's own settings, which would hide a new subscription from the next event. |
 | `Postgres:Port` | `5440` | Host port for the database |
 | `Postgres:Volume` | `altinn-events-aspire-db` | The data volume. Another name gives an empty database. |
@@ -138,6 +152,6 @@ The requests under `Subscriptions` have their own endpoints (webhook.site). Chan
 
 ## Not included
 
-* **Events.Functions** and its Storage Queue triggers. They are to be deleted in #1076.
-* **Telemetry in the dashboard.** The API only exports to Azure Monitor. The dashboard shows its console logs, and the mocks' traces.
+* **The legacy Storage Queue triggers** in Events.Functions. They are turned off, since nothing sends to those queues.
+* **Telemetry in the dashboard.** The API and Functions only export to Azure Monitor. The dashboard shows its console logs, and the mocks' traces.
 * **Use cluster**, the `kubectl port-forward` switch in the Profile and Notifications app hosts.

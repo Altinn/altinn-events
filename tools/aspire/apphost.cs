@@ -2,6 +2,8 @@
 #:package Aspire.Hosting.Dotnet@17.0.0
 #:package Aspire.Hosting.PostgreSQL@17.0.0
 #:package Aspire.Hosting.Azure.ServiceBus@17.0.0
+#:package Aspire.Hosting.Azure.Functions@17.0.0
+#:package Aspire.Hosting.Azure.Storage@17.0.0
 #:property AspireUseCliBundle=true
 
 using System.Diagnostics;
@@ -12,6 +14,7 @@ using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Aspire.Hosting.Azure;
 using Aspire.Hosting.Dotnet;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -66,12 +69,16 @@ var serviceBus = builder.AddAzureServiceBus("servicebus")
         .WithHostPort(builder.Configuration.GetValue("ServiceBus:Port", 5673))
         .WithLifetime(ContainerLifetime.Persistent));
 
-// All three listeners run in the API, as they will once Events.Functions is gone (#1076). Nothing goes through Storage Queues, so
-// there is no Azurite: the publishers use Service Bus by default, and so does the outbound step of the registration pipeline.
+// The registration listener runs in the API. The outbound and validation listeners run in Events.Functions in the cluster today,
+// and move to the API once subscribers have whitelisted its IP (#1076). Listeners:Outbound and Listeners:Validation choose where they
+// run here: "Functions" (default, as in the cluster) or "Api" (as after #1076). Nothing goes through Storage Queues either way: the
+// publishers use Service Bus by default, and so does the outbound step of the registration pipeline.
+bool outboundInFunctions = InFunctions("Outbound");
+bool validationInFunctions = InFunctions("Validation");
 api.WithEnvironment("WolverineSettings__ServiceBusConnectionString", serviceBus)
     .WithEnvironment("WolverineSettings__EnableRegistrationListener", "true")
-    .WithEnvironment("WolverineSettings__EnableValidationListener", "true")
-    .WithEnvironment("WolverineSettings__EnableOutboundListener", "true")
+    .WithEnvironment("WolverineSettings__EnableValidationListener", (!validationInFunctions).ToString())
+    .WithEnvironment("WolverineSettings__EnableOutboundListener", (!outboundInFunctions).ToString())
     .WaitFor(serviceBus);
 
 // The API signs its calls to Register with <parent of its working folder>/accesstoken/accesstokencredentials.pfx, which is mounted in
@@ -84,7 +91,8 @@ var (devCertificatePath, devCertificatePassword) = ExportDevelopmentCertificate(
 
 // Lowkey Vault in place of Azure Key Vault. The API needs a vault: Altinn.Common.AccessToken's PublicSigningKeyProvider is built for
 // every authorized request and fails without kvSetting:SecretUri. The vault holds the public certificates the API checks platform
-// access tokens against, so app events work too. DefaultAzureCredential gets its token from the emulator's managed identity endpoint.
+// access tokens against, so app events work too, and the private certificate Events.Functions signs its calls to the API with.
+// DefaultAzureCredential gets its token from the emulator's managed identity endpoint.
 // The Key Vault SDK only talks to a vault whose host ends with ".<resource in the vault's auth challenge>". The emulator answers with
 // resource dev.localhost, and the development certificate covers *.dev.localhost, which .NET resolves to 127.0.0.1.
 int keyVaultPort = builder.Configuration.GetValue("KeyVault:Port", 5085);
@@ -111,8 +119,9 @@ builder.Eventing.Subscribe<ResourceReadyEvent>(keyVault.Resource, async (e, ct) 
     await SeedKeyVaultAsync(logger, ct);
 });
 
+string identityEndpoint = "http://localhost:" + keyVaultTokenPort + "/metadata/identity/oauth2/token";
 api.WithEnvironment("kvSetting__SecretUri", keyVaultUrl)
-    .WithEnvironment("IDENTITY_ENDPOINT", "http://localhost:" + keyVaultTokenPort + "/metadata/identity/oauth2/token")
+    .WithEnvironment("IDENTITY_ENDPOINT", identityEndpoint)
     .WithEnvironment("IDENTITY_HEADER", "lowkey-vault")
     .WaitFor(keyVault);
 
@@ -173,9 +182,48 @@ if (authorizationEnabled)
 
 api.WaitFor(mocks);
 
+// Events.Functions, for the listeners that run there. It sends to the webhooks, and calls the API with platform access tokens signed
+// with the certificate in the vault. Aspire runs it with the Azure Functions Core Tools (func), and gives it an Azurite emulator as
+// host storage (AzureWebJobsStorage), which the Functions host needs.
+//
+// The Core Tools add the values in local.settings.json as environment variables, unless one with the same name is set. The settings
+// below use the same names, so local.settings.json's at22 vault and Service Bus without port are not used.
+IResourceBuilder<AzureFunctionsProjectResource>? functions = null;
+if (outboundInFunctions || validationInFunctions)
+{
+    var functionsStorage = builder.AddAzureStorage("functions-storage").RunAsEmulator();
+
+    functions = builder.AddAzureFunctionsProject("functions", $"{Root}/src/Events.Functions/Altinn.Platform.Events.Functions.csproj")
+        .WithHostStorage(functionsStorage)
+        .WithEnvironment("AZURE_FUNCTIONS_ENVIRONMENT", "Development")
+        .WithEnvironment("Platform:ApiEventsEndpoint", "http://localhost:5080/events/api/v1/")
+        .WithEnvironment("KeyVault:KeyVaultURI", keyVaultUrl)
+        .WithEnvironment("IDENTITY_ENDPOINT", identityEndpoint)
+        .WithEnvironment("IDENTITY_HEADER", "lowkey-vault")
+        .WithEnvironment("WolverineSettings:ServiceBusConnectionString", serviceBus)
+        .WithEnvironment("WolverineSettings:EnableOutboundListener", outboundInFunctions.ToString())
+        .WithEnvironment("WolverineSettings:EnableValidationListener", validationInFunctions.ToString())
+        .WithEnvironment("EventsOutboundSettings:EnableWebhookAuthentication", "false")
+        // The legacy Storage Queue functions are not part of the flow. Functions still sends retries to a queue in Queue Storage, so
+        // it gets the emulator's queues until that code is gone.
+        .WithReference(functionsStorage.AddQueues("functions-queues"), "QueueStorage")
+        .WithEnvironment("AzureWebJobs.EventsRegistration.Disabled", "true")
+        .WithEnvironment("AzureWebJobs.EventsOutbound.Disabled", "true")
+        .WithEnvironment("AzureWebJobs.SubscriptionValidation.Disabled", "true")
+        // The host logs every request to the storage emulator.
+        .WithEnvironment("AzureFunctionsJobHost__logging__logLevel__Azure.Core", "Warning")
+        .WaitFor(serviceBus)
+        .WaitFor(keyVault)
+        .WaitFor(api);
+}
+
 AddTests("tests", api, $"{Root}/test/Altinn.Platform.Events.Tests/Altinn.Platform.Events.Tests.csproj");
 AddTests("integration-tests", api, $"{Root}/test/Altinn.Platform.Events.IntegrationTests/Altinn.Platform.Events.IntegrationTests.csproj", "Run integration tests");
 AddTests("tools-tests", mocks, $"{Root}/tools/Altinn.Platform.Events.Tools.slnx");
+if (functions is not null)
+{
+    AddTests("functions-tests", functions, $"{Root}/test/Altinn.Platform.Events.Functions.Tests/Altinn.Platform.Events.Functions.Tests.csproj");
+}
 
 if (builder.ExecutionContext.IsRunMode)
 {
@@ -187,9 +235,17 @@ if (builder.ExecutionContext.IsRunMode)
 var app = builder.Build();
 
 HashSet<string> pendingRestarts = [];
-using var watcher = WatchSource(app.Services, $"{Root}/src", api);
+using var watcher = WatchSource(app.Services, $"{Root}/src/Events", api);
+using var functionsWatcher = functions is null ? null : WatchSource(app.Services, $"{Root}/src/Events.Functions", functions);
 
 app.Run();
+
+bool InFunctions(string listener) => builder.Configuration.GetValue("Listeners:" + listener, "Functions") switch
+{
+    "Functions" => true,
+    "Api" => false,
+    var other => throw new InvalidOperationException($"Listeners:{listener} is '{other}'. Use 'Functions' or 'Api'."),
+};
 
 // Writes ".env.Aspire" in the Bruno collection, which Bruno builds that read .env.<environment name> files use while the Aspire
 // environment is selected. It is git-ignored and written on every start, so it always matches the stack from this checkout.
@@ -250,6 +306,21 @@ async Task SeedKeyVaultAsync(ILogger logger, CancellationToken cancellationToken
         }
     }
 
+    // Events.Functions signs its calls to the API with this one (KeyVault:PlatformCertSecretId), and the API checks them against
+    // platform-access-token-public-cert above.
+    using (var platformCertificate = X509CertificateLoader.LoadPkcs12FromFile(Path.Combine(builder.AppHostDirectory, Root, "test/Altinn.Platform.Events.Tests", "platform-org.pfx"), null, X509KeyStorageFlags.Exportable))
+    {
+        const string importPassword = "import";
+        var response = await client.PostAsJsonAsync(
+            "certificates/platform-access-token-private-cert/import?api-version=7.4",
+            new { value = Convert.ToBase64String(platformCertificate.Export(X509ContentType.Pfx, importPassword)), pwd = importPassword },
+            cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException($"Could not add platform-access-token-private-cert to the vault: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync(cancellationToken)}");
+        }
+    }
+
     logger.LogInformation("Added the platform and ttd access token certificates to {Vault}", keyVaultUrl);
 }
 
@@ -305,7 +376,8 @@ static (int ExitCode, string Output) RunDotnet(params string[] arguments)
     return (process.ExitCode, output);
 }
 
-void AddTests(string name, IResourceBuilder<DotnetProjectResource> service, string project, string displayName = "Run tests")
+void AddTests<T>(string name, IResourceBuilder<T> service, string project, string displayName = "Run tests")
+    where T : IResource
 {
     var tests = builder.AddExecutable(name, "dotnet", ".", "test", project)
         .WithExplicitStart()
@@ -332,7 +404,8 @@ void AddTests(string name, IResourceBuilder<DotnetProjectResource> service, stri
 }
 
 // .sql is left out because the API build regenerates a .sql file under src on every run.
-FileSystemWatcher WatchSource(IServiceProvider services, string folder, IResourceBuilder<DotnetProjectResource> service)
+FileSystemWatcher WatchSource<T>(IServiceProvider services, string folder, IResourceBuilder<T> service)
+    where T : IResource
 {
     string[] extensions = [".cs", ".csproj", ".json"];
     var sourceWatcher = new FileSystemWatcher(Path.Combine(builder.AppHostDirectory, folder)) { IncludeSubdirectories = true };
@@ -356,7 +429,7 @@ FileSystemWatcher WatchSource(IServiceProvider services, string folder, IResourc
     return sourceWatcher;
 }
 
-async Task NotifyChangedAsync(IServiceProvider services, DotnetProjectResource service)
+async Task NotifyChangedAsync(IServiceProvider services, IResource service)
 {
     lock (pendingRestarts)
     {
