@@ -62,6 +62,7 @@ public class RegisteredEventsBackgroundService(
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+            // Do nothing; the service is shutting down. The workers will be cancelled in the finally block below.
         }
         finally
         {
@@ -69,9 +70,7 @@ public class RegisteredEventsBackgroundService(
         }
     }
 
-    /// <summary>
-    /// Refreshes the cluster configuration and reconciles this pod's workers.
-    /// </summary>
+    /// <summary>Refreshes the cluster configuration and reconciles this pod's workers.</summary>
     /// <param name="stoppingToken">Token used to cancel the refresh and workers.</param>
     internal async Task RefreshWorkersAsync(CancellationToken stoppingToken)
     {
@@ -102,7 +101,7 @@ public class RegisteredEventsBackgroundService(
         {
             bool isPrimary = _workers.Count == 0;
             CancellationTokenSource cancellation = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-            Task task = Task.Run(() => RunProcessingLoop(isPrimary, cancellation.Token));
+            Task task = Task.Run(() => RunProcessingLoop(isPrimary, cancellation.Token), CancellationToken.None);
             _workers.Add(new Worker(cancellation, task));
         }
     }

@@ -56,6 +56,7 @@ public sealed class WolverineListenerConfigurationService(
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+            // Terminate gracefully on shutdown; Wolverine will stop the listeners.
         }
     }
 
@@ -116,14 +117,12 @@ public sealed class WolverineListenerConfigurationService(
             {
                 await BeginOperationAsync(uri, agent, agent.StartAsync(), false, desiredCount, cancellationToken);
             }
-            else if (previousCount != desiredCount || _pendingRestarts.Contains(uri))
+            else if ((previousCount != desiredCount || _pendingRestarts.Contains(uri)) &&
+                     (agent.Status == ListeningStatus.Accepting || agent.Status == ListeningStatus.Stopped))
             {
                 // A Wolverine-managed pause resumes with the changed count; do not override it.
-                if (agent.Status == ListeningStatus.Accepting || agent.Status == ListeningStatus.Stopped)
-                {
-                    _pendingRestarts.Add(uri);
-                    await BeginOperationAsync(uri, agent, agent.RestartAsync(), false, desiredCount, cancellationToken);
-                }
+                _pendingRestarts.Add(uri);
+                await BeginOperationAsync(uri, agent, agent.RestartAsync(), false, desiredCount, cancellationToken);
             }
 
             _pendingRestarts.Remove(uri);

@@ -257,7 +257,7 @@ public class DynamicConfigServiceTests
     private static DynamicConfigService CreateService(Mock<IDynamicConfigRepository> repository)
         => new(repository.Object, Mock.Of<ILogger<DynamicConfigService>>());
 
-    private static IReadOnlyDictionary<string, string> Config(params (string Key, string Value)[] values)
+    private static Dictionary<string, string> Config(params (string Key, string Value)[] values)
     {
         Dictionary<string, string> result = new(StringComparer.Ordinal);
         foreach ((string key, string value) in values)

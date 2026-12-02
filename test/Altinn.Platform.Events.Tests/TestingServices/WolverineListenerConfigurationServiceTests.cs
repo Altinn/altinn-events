@@ -48,14 +48,14 @@ public class WolverineListenerConfigurationServiceTests
         runtime.SetupGet(x => x.Endpoints).Returns(endpoints.Object);
         using var service = new WolverineListenerConfigurationService(runtime.Object, config.Object, settings, NullLogger<WolverineListenerConfigurationService>.Instance);
 
-        await service.RefreshAsync(CancellationToken.None);
+        await service.RefreshAsync(TestContext.Current.CancellationToken);
         Assert.Equal(3, endpoint.ListenerCount);
-        await service.RefreshAsync(CancellationToken.None);
+        await service.RefreshAsync(TestContext.Current.CancellationToken);
         listener.Verify(x => x.RestartAsync(true), Times.Once);
-        await service.RefreshAsync(CancellationToken.None);
+        await service.RefreshAsync(TestContext.Current.CancellationToken);
         Assert.Equal(ListeningStatus.Paused, status);
         listener.Verify(x => x.PauseWithDrainAsync(It.IsAny<TimeSpan>()), Times.Once);
-        await service.RefreshAsync(CancellationToken.None);
+        await service.RefreshAsync(TestContext.Current.CancellationToken);
         Assert.Equal(2, endpoint.ListenerCount);
         Assert.Equal(ListeningStatus.Accepting, status);
         listener.Verify(x => x.StartAsync(), Times.Once);
@@ -75,11 +75,13 @@ public class WolverineListenerConfigurationServiceTests
         var first = new Mock<IListeningAgent>();
         first.SetupGet(x => x.Endpoint).Returns(registration);
         first.SetupGet(x => x.Status).Returns(ListeningStatus.Accepting);
-        first.SetupSequence(x => x.RestartAsync(true)).Returns(ValueTask.FromException(new InvalidOperationException("restart failed"))).Returns(ValueTask.CompletedTask);
+        first.SetupSequence(x => x.RestartAsync(true))
+            .Returns(() => ValueTask.FromException(new InvalidOperationException("restart failed")))
+            .Returns(() => ValueTask.CompletedTask);
         var second = new Mock<IListeningAgent>();
         second.SetupGet(x => x.Endpoint).Returns(outbound);
         second.SetupGet(x => x.Status).Returns(ListeningStatus.Accepting);
-        second.Setup(x => x.RestartAsync(true)).Returns(ValueTask.CompletedTask);
+        second.Setup(x => x.RestartAsync(true)).Returns(() => ValueTask.CompletedTask);
         var endpoints = new Mock<IEndpointCollection>();
         endpoints.Setup(x => x.FindListeningAgent(registration.Uri)).Returns(first.Object);
         endpoints.Setup(x => x.FindListeningAgent(outbound.Uri)).Returns(second.Object);
@@ -87,9 +89,9 @@ public class WolverineListenerConfigurationServiceTests
         runtime.SetupGet(x => x.Endpoints).Returns(endpoints.Object);
         using var service = new WolverineListenerConfigurationService(runtime.Object, config.Object, settings, NullLogger<WolverineListenerConfigurationService>.Instance);
 
-        await service.RefreshAsync(CancellationToken.None);
+        await service.RefreshAsync(TestContext.Current.CancellationToken);
         Assert.Equal(3, outbound.ListenerCount);
-        await service.RefreshAsync(CancellationToken.None);
+        await service.RefreshAsync(TestContext.Current.CancellationToken);
         Assert.Equal(5, registration.ListenerCount);
         first.Verify(x => x.RestartAsync(true), Times.Exactly(2));
         second.Verify(x => x.RestartAsync(true), Times.Once);
@@ -125,21 +127,21 @@ public class WolverineListenerConfigurationServiceTests
 
         if (operation == "start")
         {
-            await service.RefreshAsync(CancellationToken.None);
+            await service.RefreshAsync(TestContext.Current.CancellationToken);
             desired = 2;
         }
 
-        using var cancellation = new CancellationTokenSource();
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         Task refresh = service.RefreshAsync(cancellation.Token);
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => refresh.WaitAsync(TimeSpan.FromSeconds(5)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => refresh.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
 
         desired = operation == "pause" ? 2 : 3;
-        Task nextRefresh = service.RefreshAsync(CancellationToken.None);
+        Task nextRefresh = service.RefreshAsync(TestContext.Current.CancellationToken);
         Assert.False(nextRefresh.IsCompleted);
         finish.TrySetResult();
-        await nextRefresh.WaitAsync(TimeSpan.FromSeconds(5));
+        await nextRefresh.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Assert.Equal(ListeningStatus.Accepting, status);
         Assert.Equal(desired, endpoint.ListenerCount);
         listener.Verify(x => x.StartAsync(), Times.Exactly(operation == "pause" || operation == "start" ? 1 : 0));

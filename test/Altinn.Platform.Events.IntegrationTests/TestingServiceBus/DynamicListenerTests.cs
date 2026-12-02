@@ -43,10 +43,10 @@ public class DynamicListenerTests(IntegrationTestContainersFixture fixture)
 
         try
         {
-            await controller.RefreshAsync(CancellationToken.None);
+            await controller.RefreshAsync(TestContext.Current.CancellationToken);
             Assert.Equal(ListeningStatus.Paused, listener.Status);
-            await SetOverrideAsync(admin, key, "1");
-            await controller.RefreshAsync(CancellationToken.None);
+            await SetOverrideAsync(admin, key, "1", TestContext.Current.CancellationToken);
+            await controller.RefreshAsync(TestContext.Current.CancellationToken);
             Assert.Equal(ListeningStatus.Accepting, listener.Status);
             Assert.Equal(1, listener.Endpoint.ListenerCount);
         }
@@ -54,7 +54,7 @@ public class DynamicListenerTests(IntegrationTestContainersFixture fixture)
         {
             await using var delete = admin.CreateCommand("DELETE FROM events.config WHERE key = @key");
             delete.Parameters.AddWithValue("key", key);
-            await delete.ExecuteNonQueryAsync();
+            await delete.ExecuteNonQueryAsync(CancellationToken.None);
         }
     }
 
@@ -72,8 +72,8 @@ public class DynamicListenerTests(IntegrationTestContainersFixture fixture)
 
         try
         {
-            await SetOverrideAsync(admin, key, "0");
-            await controller.RefreshAsync(CancellationToken.None);
+            await SetOverrideAsync(admin, key, "0", TestContext.Current.CancellationToken);
+            await controller.RefreshAsync(TestContext.Current.CancellationToken);
             Assert.Equal(ListeningStatus.Paused, listener.Status);
 
             var cloudEvent = CloudEventTestData.CreateTestCloudEvent();
@@ -81,11 +81,11 @@ public class DynamicListenerTests(IntegrationTestContainersFixture fixture)
             await using (var client = new ServiceBusClient(fixture.ServiceBusConnectionString))
             await using (var receiver = client.CreateReceiver(factory.WolverineSettings.RegistrationQueueName))
             {
-                Assert.NotNull(await receiver.PeekMessageAsync());
+                Assert.NotNull(await receiver.PeekMessageAsync(cancellationToken: TestContext.Current.CancellationToken));
             }
 
-            await SetOverrideAsync(admin, key, "1");
-            await controller.RefreshAsync(CancellationToken.None);
+            await SetOverrideAsync(admin, key, "1", TestContext.Current.CancellationToken);
+            await controller.RefreshAsync(TestContext.Current.CancellationToken);
             Assert.Equal(ListeningStatus.Accepting, listener.Status);
             Assert.Equal(1, listener.Endpoint.ListenerCount);
             using var saved = await PostgresTestUtils.GetEventFromDatabaseAsync(fixture.PostgresConnectionString, cloudEvent.Id!);
@@ -93,9 +93,9 @@ public class DynamicListenerTests(IntegrationTestContainersFixture fixture)
             Assert.Equal(cloudEvent.Id, saved.RootElement.GetProperty("id").GetString());
 
             await using var countCommand = admin.CreateCommand("SELECT count(*) FROM events.podstate");
-            long podCount = (long)(await countCommand.ExecuteScalarAsync())!;
-            await SetOverrideAsync(admin, key, (2 * podCount).ToString(System.Globalization.CultureInfo.InvariantCulture));
-            await controller.RefreshAsync(CancellationToken.None);
+            long podCount = (long)(await countCommand.ExecuteScalarAsync(TestContext.Current.CancellationToken))!;
+            await SetOverrideAsync(admin, key, (2 * podCount).ToString(System.Globalization.CultureInfo.InvariantCulture), TestContext.Current.CancellationToken);
+            await controller.RefreshAsync(TestContext.Current.CancellationToken);
             Assert.Equal(2, listener.Endpoint.ListenerCount);
             Assert.Equal(ListeningStatus.Accepting, listener.Status);
             Assert.IsType<ParallelListener>(listener.Listener);
@@ -104,7 +104,7 @@ public class DynamicListenerTests(IntegrationTestContainersFixture fixture)
         {
             await using var delete = admin.CreateCommand("DELETE FROM events.config WHERE key = @key");
             delete.Parameters.AddWithValue("key", key);
-            await delete.ExecuteNonQueryAsync();
+            await delete.ExecuteNonQueryAsync(CancellationToken.None);
         }
     }
 
@@ -113,12 +113,13 @@ public class DynamicListenerTests(IntegrationTestContainersFixture fixture)
     {
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken testCancellation = TestContext.Current.CancellationToken;
         var repository = new Mock<ICloudEventRepository>();
         repository.Setup(x => x.CreateEvent(It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .Returns(async () =>
             {
                 started.TrySetResult();
-                await finish.Task;
+                await finish.Task.WaitAsync(testCancellation);
                 return true;
             });
         await using var factory = new IntegrationTestWebApplicationFactory(fixture)
@@ -133,34 +134,41 @@ public class DynamicListenerTests(IntegrationTestContainersFixture fixture)
         {
             var cloudEvent = CloudEventTestData.CreateTestCloudEvent();
             await factory.PublishMessageAsync(new RegisterEventCommand(cloudEvent.Serialize(), Guid.NewGuid()));
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(15));
-            await SetOverrideAsync(admin, key, "0");
-            pause = controller.RefreshAsync(CancellationToken.None);
-            Assert.NotSame(pause, await Task.WhenAny(pause, Task.Delay(500)));
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+            await SetOverrideAsync(admin, key, "0", TestContext.Current.CancellationToken);
+            pause = controller.RefreshAsync(TestContext.Current.CancellationToken);
+            Task completed = await Task.WhenAny(pause, Task.Delay(500, TestContext.Current.CancellationToken));
+            TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+            Assert.NotSame(pause, completed);
 
             finish.TrySetResult();
-            await pause.WaitAsync(TimeSpan.FromSeconds(15));
+            await pause.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
             repository.Verify(x => x.CreateEvent(It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Once);
         }
         finally
         {
             finish.TrySetResult();
-            if (pause != null)
+            try
             {
-                await pause.WaitAsync(TimeSpan.FromSeconds(15));
+                if (pause != null)
+                {
+                    await pause.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+                }
             }
-
-            await using var delete = admin.CreateCommand("DELETE FROM events.config WHERE key = @key");
-            delete.Parameters.AddWithValue("key", key);
-            await delete.ExecuteNonQueryAsync();
+            finally
+            {
+                await using var delete = admin.CreateCommand("DELETE FROM events.config WHERE key = @key");
+                delete.Parameters.AddWithValue("key", key);
+                await delete.ExecuteNonQueryAsync(CancellationToken.None);
+            }
         }
     }
 
-    private static async Task SetOverrideAsync(NpgsqlDataSource admin, string key, string value)
+    private static async Task SetOverrideAsync(NpgsqlDataSource admin, string key, string value, CancellationToken cancellationToken)
     {
         await using var command = admin.CreateCommand("INSERT INTO events.config (key, value) VALUES (@key, @value) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value");
         command.Parameters.AddWithValue("key", key);
         command.Parameters.AddWithValue("value", value);
-        await command.ExecuteNonQueryAsync();
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 }

@@ -30,7 +30,7 @@ public class RegisteredEventsDynamicWorkersTests
                     return true;
                 }
 
-                await calls.Writer.WriteAsync(token);
+                await calls.Writer.WriteAsync(token, token);
                 await Task.Delay(Timeout.InfiniteTimeSpan, token);
                 return false;
             });
@@ -54,27 +54,27 @@ public class RegisteredEventsDynamicWorkersTests
 
         try
         {
-            await service.RefreshWorkersAsync(CancellationToken.None);
+            await service.RefreshWorkersAsync(TestContext.Current.CancellationToken);
             Assert.Equal(0, callCount);
 
-            await service.RefreshWorkersAsync(CancellationToken.None);
+            await service.RefreshWorkersAsync(TestContext.Current.CancellationToken);
             tokens.Add(await ReadCallAsync(calls));
             tokens.Add(await ReadCallAsync(calls));
             Assert.All(tokens, token => Assert.False(token.IsCancellationRequested));
 
-            await service.RefreshWorkersAsync(CancellationToken.None);
+            await service.RefreshWorkersAsync(TestContext.Current.CancellationToken);
             tokens.Add(await ReadCallAsync(calls));
             tokens.Add(await ReadCallAsync(calls));
             Assert.Equal(4, tokens.Count);
             Assert.All(tokens, token => Assert.False(token.IsCancellationRequested));
 
-            await service.RefreshWorkersAsync(CancellationToken.None);
+            await service.RefreshWorkersAsync(TestContext.Current.CancellationToken);
             Assert.Single(tokens, token => !token.IsCancellationRequested);
 
-            await service.RefreshWorkersAsync(CancellationToken.None);
+            await service.RefreshWorkersAsync(TestContext.Current.CancellationToken);
             Assert.All(tokens, token => Assert.True(token.IsCancellationRequested));
 
-            await service.RefreshWorkersAsync(CancellationToken.None);
+            await service.RefreshWorkersAsync(TestContext.Current.CancellationToken);
             var reenabledToken = await ReadCallAsync(calls);
             Assert.False(reenabledToken.IsCancellationRequested);
             tokens.Add(reenabledToken);
@@ -112,11 +112,11 @@ public class RegisteredEventsDynamicWorkersTests
             NullLogger<RegisteredEventsBackgroundService>.Instance,
             dynamicConfig.Object);
 
-        await service.StartAsync(CancellationToken.None);
+        await service.StartAsync(TestContext.Current.CancellationToken);
         try
         {
-            var workerToken = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            await service.StopAsync(CancellationToken.None);
+            var workerToken = await started.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            await service.StopAsync(TestContext.Current.CancellationToken);
             Assert.True(workerToken.IsCancellationRequested);
             dynamicConfig.Verify(d => d.GetDynamicConfigAsync(0, TimeSpan.FromMinutes(1), It.IsAny<CancellationToken>()), Times.Once);
         }
@@ -146,14 +146,19 @@ public class RegisteredEventsDynamicWorkersTests
 
         try
         {
-            await service.RefreshWorkersAsync(CancellationToken.None);
-            await ReadCallAsync(calls);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            while (!calls.Reader.TryRead(out _))
+            await service.RefreshWorkersAsync(TestContext.Current.CancellationToken);
+            CancellationToken originalToken = await ReadCallAsync(calls);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            CancellationToken restartedToken;
+            while (!calls.Reader.TryRead(out restartedToken))
             {
                 await Task.Delay(20, timeout.Token);
                 await service.RefreshWorkersAsync(timeout.Token);
             }
+
+            Assert.True(originalToken.IsCancellationRequested);
+            Assert.NotEqual(originalToken, restartedToken);
         }
         finally
         {
@@ -164,6 +169,7 @@ public class RegisteredEventsDynamicWorkersTests
 
     private static async Task<CancellationToken> ReadCallAsync(Channel<CancellationToken> calls)
     {
-        return await calls.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        return await calls.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask()
+            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
     }
 }
