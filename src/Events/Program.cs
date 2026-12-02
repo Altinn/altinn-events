@@ -180,6 +180,8 @@ void ConfigureServices(IServiceCollection services, IConfiguration config)
             .AddNpgSql(connectionString);
 
         services.AddSingleton<DbEnricher>();
+        services.AddSingleton<IDynamicConfigRepository, DynamicConfigRepository>();
+        services.AddSingleton<IDynamicConfigService, DynamicConfigService>();
         services.AddNpgsqlDataSource(connectionString, (sp, dataSourceBuilder) => dataSourceBuilder
                 .EnableParameterLogging(config.GetValue<bool>("PostgreSQLSettings:LogParameters"))
                 .EnableDynamicJson()
