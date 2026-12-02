@@ -26,8 +26,6 @@ namespace Altinn.Platform.Events.Clients
 
         private QueueClient _registrationQueueClient;
 
-        private QueueClient _outboundQueueClient;
-
         private QueueClient _validationQueueClient;
 
         /// <summary>
@@ -45,22 +43,6 @@ namespace Altinn.Platform.Events.Clients
             try
             {
                 QueueClient client = await GetRegistrationQueueClient();
-                await client.SendMessageAsync(content);
-            }
-            catch (Exception e)
-            {
-                return new QueuePostReceipt { Success = false, Exception = e };
-            }
-
-            return new QueuePostReceipt { Success = true };
-        }
-
-        /// <inheritdoc/>
-        public async Task<QueuePostReceipt> EnqueueOutbound(string content)
-        {
-            try
-            {
-                QueueClient client = await GetOutboundQueueClient();
                 await client.SendMessageAsync(content);
             }
             catch (Exception e)
@@ -96,17 +78,6 @@ namespace Altinn.Platform.Events.Clients
             }
 
             return _registrationQueueClient;
-        }
-
-        private async Task<QueueClient> GetOutboundQueueClient()
-        {
-            if (_outboundQueueClient == null)
-            {
-                _outboundQueueClient = new QueueClient(_settings.ConnectionString, _settings.OutboundQueueName, _queueClientOptions);
-                await _outboundQueueClient.CreateIfNotExistsAsync();
-            }
-
-            return _outboundQueueClient;
         }
 
         private async Task<QueueClient> GetValidationQueueClient()

@@ -18,11 +18,6 @@ namespace Altinn.Platform.Events.Configuration
         public string RegistrationQueueName { get; set; }
 
         /// <summary>
-        /// Name of queue serviced by EventsOutbound Azure Function
-        /// </summary>
-        public string OutboundQueueName { get; set; }
-
-        /// <summary>
         /// Queue serviced by SubscriptionValidation Azure Function
         /// </summary>
         public string ValidationQueueName { get; set; }

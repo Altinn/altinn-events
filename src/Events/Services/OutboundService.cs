@@ -6,8 +6,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Altinn.Platform.Events.Clients.Interfaces;
-using Altinn.Platform.Events.Common.Models;
 using Altinn.Platform.Events.Configuration;
 using Altinn.Platform.Events.Extensions;
 using Altinn.Platform.Events.Models;
@@ -29,7 +27,6 @@ namespace Altinn.Platform.Events.Services;
 /// </summary>
 public class OutboundService : IOutboundService
 {
-    private readonly IEventsQueueClient _queueClient;
     private readonly IMessageBus _bus;
     private readonly ITraceLogService _traceLogService;
     private readonly ISubscriptionRepository _subscriptionRepository;
@@ -47,7 +44,6 @@ public class OutboundService : IOutboundService
     /// Initializes a new instance of the <see cref="OutboundService"/> class.
     /// </summary>
     public OutboundService(
-        IEventsQueueClient queueClient,
         IMessageBus bus,
         ITraceLogService traceLogService,
         ISubscriptionRepository repository,
@@ -58,7 +54,6 @@ public class OutboundService : IOutboundService
         ILogger<OutboundService> logger,
         TelemetryClient telemetry)
     {
-        _queueClient = queueClient;
         _bus = bus;
         _traceLogService = traceLogService;
         _subscriptionRepository = repository;
@@ -76,7 +71,7 @@ public class OutboundService : IOutboundService
     }
 
     /// <inheritdoc/>
-    public async Task PostOutbound(CloudEvent cloudEvent, CancellationToken cancellationToken, bool useAzureServiceBus = false)
+    public async Task PostOutbound(CloudEvent cloudEvent, CancellationToken cancellationToken)
     {
         List<Subscription> allSubscriptions = [];
         
@@ -120,7 +115,7 @@ public class OutboundService : IOutboundService
                 sub => sub.SourceFilter is not null && !sub.SourceFilter.IsBaseOf(cloudEvent.Source));
         }
 
-        await AuthorizeAndPush(cloudEvent, allSubscriptions, cancellationToken, useAzureServiceBus);
+        await AuthorizeAndPush(cloudEvent, allSubscriptions, cancellationToken);
     }
 
     private enum SubjectFormat
@@ -166,15 +161,14 @@ public class OutboundService : IOutboundService
     }
 
     /// <summary>
-    /// Authorizes all distinct consumers for the cloud event and enqueues the event for each authorized subscription.
+    /// Authorizes all distinct consumers for the cloud event and publishes the event to the outbound Service Bus queue for each authorized subscription.
     /// Uses multi-decision authorization to check all consumers in a single request, then applies results to individual subscriptions.
     /// </summary>
     /// <param name="cloudEvent">The cloud event to be pushed.</param>
     /// <param name="subscriptions">List of subscriptions matching the event.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <param name="useAzureServiceBus">Indicates whether to use Azure Service Bus for event delivery.</param>
     private async Task AuthorizeAndPush(
-        CloudEvent cloudEvent, List<Subscription> subscriptions, CancellationToken cancellationToken, bool useAzureServiceBus)
+        CloudEvent cloudEvent, List<Subscription> subscriptions, CancellationToken cancellationToken)
     {
         // Get distinct consumers to minimize authorization requests
         var consumers = subscriptions.Select(x => x.Consumer).Distinct().ToList();
@@ -192,7 +186,7 @@ public class OutboundService : IOutboundService
                 _logger.LogWarning("No authorization result found for consumer {Consumer} on event {EventId}", subscription.Consumer, cloudEvent.Id);
             }
 
-            await EnqueueOutbound(cloudEvent, subscription, authorized: isAuthorized, useAzureServiceBus);
+            await PublishOutbound(cloudEvent, subscription, authorized: isAuthorized);
         }
     }
 
@@ -319,39 +313,20 @@ public class OutboundService : IOutboundService
     }
 
     /// <summary>
-    /// Enqueues a cloud event for outbound delivery if the consumer is authorized.
+    /// Publishes a cloud event to the outbound Service Bus queue if the consumer is authorized.
     /// For unauthorized consumers, logs the unauthorized attempt and records telemetry.
     /// </summary>
-    /// <param name="cloudEvent">The cloud event to enqueue.</param>
+    /// <param name="cloudEvent">The cloud event to publish.</param>
     /// <param name="subscription">The subscription containing consumer and endpoint information.</param>
     /// <param name="authorized">Whether the consumer is authorized to receive this event.</param>
-    /// <param name="useAzureServiceBus">Indicates whether to use Azure Service Bus for event delivery.</param>
-    private async Task EnqueueOutbound(
-        CloudEvent cloudEvent, Subscription subscription, bool authorized, bool useAzureServiceBus)
+    private async Task PublishOutbound(
+        CloudEvent cloudEvent, Subscription subscription, bool authorized)
     {
         if (authorized)
         {
             CloudEventEnvelope cloudEventEnvelope = MapToEnvelope(cloudEvent, subscription);
 
-            if (useAzureServiceBus)
-            {
-                string payload = cloudEventEnvelope.Serialize();
-                await _bus.SendAsync(new OutboundEventCommand(payload));
-            }
-            else
-            {
-                var wrapper = new RetryableEventWrapper
-                {
-                    Payload = cloudEventEnvelope.Serialize()
-                };
-
-                var receipt = await _queueClient.EnqueueOutbound(wrapper.Serialize());
-
-                if (!receipt.Success)
-                {
-                    _logger.LogError(receipt.Exception, "OutboundService EnqueueOutbound Failed to send event envelope {EventId} to consumer with {SubscriptionId}.", cloudEvent.Id, subscription.Id);
-                }
-            }
+            await _bus.SendAsync(new OutboundEventCommand(cloudEventEnvelope.Serialize()));
 
             await _traceLogService.CreateLogEntryWithSubscriptionDetails(cloudEvent, subscription, TraceLogActivity.OutboundQueue);
         }
