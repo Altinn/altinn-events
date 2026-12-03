@@ -42,6 +42,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using Npgsql;
@@ -159,6 +160,7 @@ void ConfigureServices(IServiceCollection services, IConfiguration config)
             tracing.AddNpgsql();
 
             tracing.AddProcessor(new RequestFilterProcessor(new HttpContextAccessor()));
+            tracing.AddProcessor(sp => new NpgsqlProcessor(sp.GetRequiredService<IOptions<PostgreSqlSettings>>().Value));
             tracing.AddProcessor<WolverineActivityNameProcessor>();
         });
 
@@ -179,13 +181,16 @@ void ConfigureServices(IServiceCollection services, IConfiguration config)
         services.AddHealthChecks()
             .AddNpgSql(connectionString);
 
-        services.AddNpgsqlDataSource(connectionString, builder => builder
-                .EnableParameterLogging(true)
+        services.AddSingleton<DbEnricher>();
+        services.AddNpgsqlDataSource(connectionString, (sp, dataSourceBuilder) => dataSourceBuilder
+                .EnableParameterLogging(config.GetValue<bool>("PostgreSQLSettings:LogParameters"))
                 .EnableDynamicJson()
                 .ConfigureTracing(o => o
-                    .ConfigureCommandSpanNameProvider(cmd => cmd.CommandText)
                     .ConfigureCommandFilter(cmd => true)
+                    .ConfigureCommandEnrichmentCallback(sp.GetRequiredService<DbEnricher>().Enrich)
                     .EnableFirstResponseEvent(false)));
+        services.AddSingleton<IDynamicConfigRepository, DynamicConfigRepository>();
+        services.AddSingleton<IDynamicConfigService, DynamicConfigService>();
     }
 
     services.AddWolverineServices(config, builder.Environment);
