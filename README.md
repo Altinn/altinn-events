@@ -121,3 +121,39 @@ To run them locally:
    export ENABLE_AZURITE_TESTS=1
    dotnet test test/Altinn.Platform.Events.Functions.Tests
    ```
+
+## Outbound delivery
+
+The Events API forwards every registered event from the database to the outbound Azure Service Bus queue
+(`WolverineSettings:OutboundQueueName`, `altinn.events.outbound`). There is no Storage Queue fallback.
+
+### Startup validation
+
+The Events API refuses to start, with an error naming the configuration key, when:
+
+- `WolverineSettings:ServiceBusConnectionString` is missing or is not a valid Azure Service Bus connection string.
+- `WolverineSettings:OutboundQueueName` is empty.
+- `WolverineSettings:RegistrationQueueName` or `WolverineSettings:ValidationQueueName` is empty while a publisher or listener for that queue is enabled.
+- A listener is enabled with a listener count below 1.
+
+### Who consumes the outbound queue
+
+Exactly one app consumes the outbound queue at a time:
+
+| Phase | Events.Functions `WolverineSettings:EnableOutboundListener` | Events API `WolverineSettings:EnableOutboundListener` |
+| --- | --- | --- |
+| Now: Events.Functions owns outbound delivery | `true` | `false` |
+| After the cutover in [#1076](https://github.com/Altinn/altinn-events/issues/1076) | removed with Events.Functions | `true` |
+
+Cut over sequentially, not with an overlap: turn the Events.Functions listener off first, then turn the Events API
+listener on. Service Bus holds the messages in between. See #1076 for why.
+
+Each app validates only its own settings. The Events API cannot see whether the Events.Functions listener is on,
+so startup validation cannot detect a deployment where nobody (or both apps) consumes the outbound queue. After
+changing either flag, check that the outbound queue's active message count drains and that webhooks are delivered.
+Once #1076 is done and Events.Functions is gone, make the Events API listener mandatory: remove the flag, or
+require it in `WolverineSettingsValidator`.
+
+The Events API no longer writes to the legacy `events-outbound` Storage Queue. The `EventsOutbound` queue-triggered
+function in Events.Functions stays only to drain messages already in that queue, including its back-off retries.
+Remove it once the queue is empty.
