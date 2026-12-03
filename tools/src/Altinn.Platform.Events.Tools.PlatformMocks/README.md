@@ -86,3 +86,24 @@ The receiver keeps deliveries for up to `Webhooks:MaxPaths` (10 000) paths. Deli
 ### Logs
 
 Each delivery is logged with the fields `WebhookPath`, `EventType`, `EventId`, `Attempt`, `Outcome`, `StatusCode` and `DelayMs`, so the dashboard's structured logs can be filtered by them, e.g. to count the outcomes after a load test. As for the other mocks, the request and response with their bodies are also logged under the sender's trace.
+
+### Metrics
+
+When the mocks run in the Aspire app host, the receiver exports two metrics with OpenTelemetry, from the meter `Altinn.Platform.Events.Tools.PlatformMocks.Webhooks`. They are under **Metrics** for `wiremock-platform` in the dashboard.
+
+| Metric | What it measures |
+| :--- | :--- |
+| `webhook.deliveries` | The number of deliveries |
+| `webhook.delay` | How long the receiver waited before it answered, in seconds |
+
+Both have these tags, so a load test's deliveries can be split by outcome, status and retry:
+
+| Tag | Value |
+| :--- | :--- |
+| `webhook.group` | The first segment of the path, e.g. `k6-run-42` for `/webhooks/k6-run-42/subscriber-7`. Use it to tell test runs apart. The rest of the path is left out, so a test with many subscriptions does not make a time series for each. |
+| `webhook.outcome` | `ok`, `status`, `failFirst`, `failRate`, `timeout`, `fault`, `validation` or `invalid`, as in `GET /webhooks/{path}` |
+| `http.response.status_code` | The status the delivery got |
+| `webhook.retry` | `true` from the second delivery of an event on |
+| `event.type` | The event's `type` |
+
+The delay is the one the behavior chose. The time the sender waited also includes the network and the receiver's own work.

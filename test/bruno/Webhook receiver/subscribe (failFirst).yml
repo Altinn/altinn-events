@@ -22,6 +22,9 @@ runtime:
         // A new path for each run, so the receiver's counts and deliveries start empty.
         bru.setVar("WebhookPath", "bruno/" + Date.now() + "-" + Math.random().toString(36).slice(2));
         await bru.runRequest("Token generator/subscribe (ttd)");
+    - type: after-response
+      code: |-
+        bru.setVar("WebhookSubscriptionId", res.getBody().id);
     - type: tests
       code: |-
         test("the subscription is created", () => {

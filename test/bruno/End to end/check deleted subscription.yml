@@ -1,0 +1,25 @@
+info:
+  name: check deleted subscription
+  type: http
+  seq: 14
+
+http:
+  method: GET
+  url: "{{WebhookReceiverUrl}}/{{E2EPathDeleted}}"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        // The event for it was published more than 30 seconds ago, and the other events have been delivered since.
+        test("the deleted subscription got only the validation event", () => {
+          expect(res.getStatus()).to.equal(200);
+          expect(res.getBody().deliveries.map(d => d.outcome)).to.deep.equal(["validation"]);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

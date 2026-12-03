@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
@@ -8,6 +10,8 @@ using System.Text.Json;
 
 using Altinn.Platform.Events.Tools.PlatformMocks;
 using Altinn.Platform.Events.Tools.PlatformMocks.Configuration;
+using Altinn.Platform.Events.Tools.PlatformMocks.Mocks;
+using Altinn.Platform.Events.Tools.PlatformMocks.Mocks.Webhooks;
 
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -137,6 +141,71 @@ public sealed class WebhookReceiverTests : IAsyncLifetime
 
         // The count starts over, so the event fails its first delivery again.
         Assert.Equal(HttpStatusCode.ServiceUnavailable, await PostAsync(run + "/a?failFirst=1", "e"));
+    }
+
+    [Fact]
+    public async Task Deliveries_AreCountedAndTheirDelaysRecorded_ByGroupOutcomeStatusAndRetry()
+    {
+        // The group is the first segment of the path. A new one keeps out the deliveries of the other tests, which run at the same time.
+        string group = "metrics-" + Guid.NewGuid();
+        var measurements = new ConcurrentQueue<string>();
+
+        using var listener = new MeterListener
+        {
+            InstrumentPublished = (instrument, l) =>
+            {
+                if (instrument.Meter.Name == WebhookMetrics.MeterName)
+                {
+                    l.EnableMeasurementEvents(instrument);
+                }
+            },
+        };
+        listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) => Add(instrument, value, tags));
+        listener.SetMeasurementEventCallback<double>((instrument, value, tags, _) => Add(instrument, value, tags));
+        listener.Start();
+
+        await PostAsync(group + "/a?failFirst=1&delay=200", "e");
+        await PostAsync(group + "/a?failFirst=1&delay=200", "e");
+        await PostAsync(group + "/b", "v", WebhooksMock.ValidationEventType);
+        await PostAsync(group + "/c?failRate=2", "e");
+
+        Assert.Equal(
+            [
+                "webhook.deliveries 1 automated.test.created failFirst 503 False",
+                "webhook.delay 0.2 automated.test.created failFirst 503 False",
+                "webhook.deliveries 1 automated.test.created ok 200 True",
+                "webhook.delay 0.2 automated.test.created ok 200 True",
+                "webhook.deliveries 1 platform.events.validatesubscription validation 200 False",
+                "webhook.delay 0 platform.events.validatesubscription validation 200 False",
+                "webhook.deliveries 1 automated.test.created invalid 400 False",
+                "webhook.delay 0 automated.test.created invalid 400 False",
+            ],
+            measurements);
+
+        void Add<T>(Instrument instrument, T value, ReadOnlySpan<KeyValuePair<string, object?>> tags)
+        {
+            var tag = new Dictionary<string, object?>(tags.ToArray());
+            if ((string?)tag[WebhookMetrics.GroupTag] == group)
+            {
+                measurements.Enqueue(string.Join(
+                    ' ',
+                    instrument.Name,
+                    Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture),
+                    tag[WebhookMetrics.EventTypeTag],
+                    tag[WebhookMetrics.OutcomeTag],
+                    tag[WebhookMetrics.StatusCodeTag],
+                    tag[WebhookMetrics.RetryTag]));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("k6-run-42/subscriber-7", "k6-run-42")]
+    [InlineData("ok", "ok")]
+    [InlineData("", "(root)")]
+    public void Group_IsTheFirstSegmentOfThePath(string path, string group)
+    {
+        Assert.Equal(group, WebhookMetrics.Group(path));
     }
 
     private static string Describe(JsonElement delivery)

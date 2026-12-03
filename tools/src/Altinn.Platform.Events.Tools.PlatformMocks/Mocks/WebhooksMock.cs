@@ -89,6 +89,7 @@ internal sealed class WebhooksMock(WebhooksMockSettings settings, ILogger logger
         {
             logger.LogWarning("Webhook {WebhookPath} has an invalid endpoint: {Error}", path, e.Message);
             Record(path, new WebhookDelivery(request.DateTime, eventId, eventType, 0, "invalid", 400, 0, queryText, body));
+            WebhookMetrics.Record(path, eventType, 1, "invalid", 400, 0);
             return Json(400, new { error = e.Message });
         }
 
@@ -109,6 +110,8 @@ internal sealed class WebhooksMock(WebhooksMockSettings settings, ILogger logger
             outcome.DelayMilliseconds,
             queryText,
             body));
+
+        WebhookMetrics.Record(path, eventType, attempt, Name(outcome.Kind), outcome.Status, outcome.DelayMilliseconds);
 
         logger.LogInformation(
             "Webhook {WebhookPath} {EventType} {EventId} attempt {Attempt}: {Outcome} {StatusCode} after {DelayMs} ms",
