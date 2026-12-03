@@ -187,6 +187,8 @@ void ConfigureServices(IServiceCollection services, IConfiguration config)
                     .ConfigureCommandFilter(cmd => true)
                     .ConfigureCommandEnrichmentCallback(sp.GetRequiredService<DbEnricher>().Enrich)
                     .EnableFirstResponseEvent(false)));
+        services.AddSingleton<IDynamicConfigRepository, DynamicConfigRepository>();
+        services.AddSingleton<IDynamicConfigService, DynamicConfigService>();
     }
 
     services.AddWolverineServices(config, builder.Environment);

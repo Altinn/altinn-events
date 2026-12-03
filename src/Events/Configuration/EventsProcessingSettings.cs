@@ -6,7 +6,8 @@
 public class EventsProcessingSettings
 {
     /// <summary>
-    /// The number of concurrent polling tasks to run.
+    /// The target total number of concurrent polling tasks across active pods.
+    /// A positive value is normalized to at least one task per pod; zero disables processing.
     /// </summary>
     public int TaskCount { get; set; } = 30;
 
