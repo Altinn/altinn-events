@@ -1,0 +1,27 @@
+info:
+  name: clean up person
+  type: http
+  seq: 17
+
+http:
+  method: DELETE
+  url: "{{PlatformHostUrl}}/events/api/v1/subscriptions/{{E2ESubscriptionPerson}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        await bru.runRequest("Token generator/subscribe (user)");
+    - type: tests
+      code: |-
+        test("the person subscription is deleted", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

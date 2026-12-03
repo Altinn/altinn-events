@@ -1,0 +1,48 @@
+info:
+  name: publish app event
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: "{{PlatformHostUrl}}/events/api/v1/app"
+  headers:
+    - name: PlatformAccessToken
+      value: "{{AccessToken}}"
+  body:
+    type: json
+    data: |-
+      {
+        "specversion": "1.0",
+        "time": "{{$isoTimestamp}}",
+        "type": "app.instance.created",
+        "source": "https://ttd.{{AppsDomain}}/ttd/apps-test/instances/51282358/{{$randomUUID}}",
+        "subject": "/party/51282358",
+        "alternativesubject": "/org/311085972"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        // App events are searched for from this time on.
+        bru.setVar("E2EAppFrom", new Date(Date.now() - 60000).toISOString());
+        await bru.runRequest("Token generator/access token (ttd_apps-test)");
+        await bru.runRequest("Token generator/publish (ttd)");
+    - type: after-response
+      code: |-
+        bru.setVar("E2EEventApp", res.getBody());
+        bru.setVar("E2EPublishedAt", Date.now());
+    - type: tests
+      code: |-
+        test("the app event is created", () => {
+          expect(res.getStatus()).to.equal(201);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
