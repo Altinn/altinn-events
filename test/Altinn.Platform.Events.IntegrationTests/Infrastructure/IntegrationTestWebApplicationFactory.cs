@@ -200,8 +200,11 @@ public class IntegrationTestWebApplicationFactory(IntegrationTestContainersFixtu
         try
         {
             await using var dataSource = NpgsqlDataSource.Create(_fixture.PostgresConnectionString);
+
+            // Stale heartbeats make later test hosts restart listeners to redistribute work.
             await using var cmd = dataSource.CreateCommand(
-                "DELETE FROM events.subscription; DELETE FROM events.events; DELETE FROM events.trace_log;");
+                "DELETE FROM events.subscription; DELETE FROM events.events; DELETE FROM events.trace_log; " +
+                "DELETE FROM events.podstate;");
             await cmd.ExecuteNonQueryAsync();
         }
         catch (Exception ex)

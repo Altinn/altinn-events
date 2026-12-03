@@ -26,6 +26,23 @@ namespace Altinn.Platform.Events.IntegrationTests.TestingServiceBus;
 public class DynamicListenerTests(IntegrationTestContainersFixture fixture)
 {
     [Fact]
+    public async Task DisposedHost_RemovesPodHeartbeats()
+    {
+        await using var admin = NpgsqlDataSource.Create(fixture.PostgresConnectionString);
+        await using var count = admin.CreateCommand("SELECT count(*) FROM events.podstate");
+        CancellationToken token = TestContext.Current.CancellationToken;
+
+        await using (var factory = new IntegrationTestWebApplicationFactory(fixture).Initialize())
+        {
+            var controller = factory.Host.Services.GetServices<IHostedService>().OfType<WolverineListenerConfigurationService>().Single();
+            await controller.RefreshAsync(token);
+            Assert.Equal(1L, (long)(await count.ExecuteScalarAsync(token))!);
+        }
+
+        Assert.Equal(0L, (long)(await count.ExecuteScalarAsync(token))!);
+    }
+
+    [Fact]
     public async Task ZeroStaticListenerCount_StartsAndCanBeEnabledByDatabaseOverride()
     {
         await using var factory = new IntegrationTestWebApplicationFactory(fixture)
