@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Diagnostics.CodeAnalysis;
+using Altinn.Platform.Events.Wolverine.Policies;
 using Microsoft.Extensions.Hosting;
 using Wolverine;
 using Wolverine.AzureServiceBus;
@@ -32,6 +33,7 @@ public static class WolverineOptionsExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(azureServiceBusConnectionString);
 
         opts.Policies.DisableConventionalLocalRouting();
+        opts.Policies.Add(new WolverineHandlerTimingPolicy());
         opts.EnableAutomaticFailureAcks = false;
         opts.EnableRemoteInvocation = false;
         opts.MultipleHandlerBehavior = MultipleHandlerBehavior.Separated;

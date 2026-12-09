@@ -49,12 +49,12 @@ public class WolverineSettings
     public string RegistrationQueueName { get; set; }
 
     /// <summary>
-    /// Number of listeners to be used against the registration queue (per pod). Kept low by
-    /// default: this queue's listener competes with the registration HTTP endpoint for the same
+    /// Target total number of listeners across API pods when the database is enabled; otherwise per pod.
+    /// Kept low by default: this queue's listener competes with the registration HTTP endpoint for the same
     /// process's CPU/DB-connection/thread-pool capacity, and perf testing showed registration
     /// throughput drops sharply as this count rises (see perftesting/ for the load-test results).
     /// </summary>
-    public int RegistrationListenerCount { get; set; } = 5;
+    public int RegistrationListenerCount { get; set; } = 40;
 
     /// <summary>
     /// Retry policy configuration for the registration queue.
@@ -67,10 +67,10 @@ public class WolverineSettings
     public string ValidationQueueName { get; set; }
 
     /// <summary>
-    /// Number of listeners to be used against the validation queue (per pod), when it's hosted
-    /// here rather than in Events.Functions.
+    /// Target total number of validation listeners across API pods when the database is enabled;
+    /// otherwise per pod. This does not configure Events.Functions.
     /// </summary>
-    public int ValidationListenerCount { get; set; } = 5;
+    public int ValidationListenerCount { get; set; } = 40;
 
     /// <summary>
     /// Retry policy configuration for the validation queue.
@@ -84,10 +84,10 @@ public class WolverineSettings
     public string OutboundQueueName { get; set; }
 
     /// <summary>
-    /// Number of listeners to be used against the outbound queue (per pod), when it's hosted
-    /// here rather than in Events.Functions.
+    /// Target total number of outbound listeners across API pods when the database is enabled;
+    /// otherwise per pod. This does not configure Events.Functions.
     /// </summary>
-    public int OutboundListenerCount { get; set; } = 5;
+    public int OutboundListenerCount { get; set; } = 40;
 
     /// <summary>
     /// Retry policy configuration for the outbound queue.
