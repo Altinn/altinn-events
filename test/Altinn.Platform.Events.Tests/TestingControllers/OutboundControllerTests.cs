@@ -28,6 +28,8 @@ using Microsoft.Extensions.Options;
 
 using Moq;
 
+using Wolverine;
+
 using Xunit;
 
 namespace Altinn.Platform.Events.Tests.TestingControllers;
@@ -192,6 +194,8 @@ public class OutboundControllerTests : IClassFixture<WebApplicationFactory<Outbo
 
             builder.ConfigureTestServices(services =>
             {
+                services.DisableAllExternalWolverineTransports();
+
                 services.AddSingleton(outboundService);
                 services.AddSingleton(_traceLogService.Object);
 

@@ -12,6 +12,8 @@ using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry;
 using OpenTelemetry.Trace;
 
+using Wolverine;
+
 using Xunit;
 
 namespace Altinn.Platform.Events.Tests.TestingUtils;
@@ -32,7 +34,10 @@ public class WolverineTracingConfigurationTests
             builder.UseSetting("WolverineSettings:EnableOutboundListener", "false");
             builder.UseSetting("WolverineSettings:EnableValidationListener", "false");
             builder.ConfigureTestServices(services =>
-                services.AddOpenTelemetry().WithTracing(tracing => tracing.AddProcessor(new CaptureProcessor(names))));
+            {
+                services.DisableAllExternalWolverineTransports();
+                services.AddOpenTelemetry().WithTracing(tracing => tracing.AddProcessor(new CaptureProcessor(names)));
+            });
         });
         using var client = factory.CreateClient();
         using ActivitySource source = new("Wolverine");
