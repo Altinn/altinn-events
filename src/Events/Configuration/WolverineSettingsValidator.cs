@@ -27,8 +27,17 @@ namespace Altinn.Platform.Events.Configuration;
 /// listener disabled. This validator only sees the API's own settings, so it cannot verify that another
 /// app is consuming the outbound queue.
 /// </para>
+/// <para>
+/// When listener counts are managed dynamically (<c>PostgreSQLSettings:EnableDBConnection</c> is on), a
+/// configured listener count is a target total across pods, and 0 is valid: the listener starts with one
+/// consumer and is paused at the first refresh. Without dynamic counts the configured value is used as is,
+/// so it must be at least 1.
+/// </para>
 /// </remarks>
-public class WolverineSettingsValidator : IValidateOptions<WolverineSettings>
+/// <param name="dynamicListenerCounts">
+/// Whether listener counts are managed dynamically by <c>WolverineListenerConfigurationService</c>.
+/// </param>
+public class WolverineSettingsValidator(bool dynamicListenerCounts = false) : IValidateOptions<WolverineSettings>
 {
     private const string SectionName = "WolverineSettings";
 
@@ -65,12 +74,13 @@ public class WolverineSettingsValidator : IValidateOptions<WolverineSettings>
                 failures);
         }
 
-        RequirePositiveListenerCount(
-            options.EnableRegistrationListener, options.RegistrationListenerCount, nameof(WolverineSettings.RegistrationListenerCount), failures);
-        RequirePositiveListenerCount(
-            options.EnableOutboundListener, options.OutboundListenerCount, nameof(WolverineSettings.OutboundListenerCount), failures);
-        RequirePositiveListenerCount(
-            options.EnableValidationListener, options.ValidationListenerCount, nameof(WolverineSettings.ValidationListenerCount), failures);
+        int minimumListenerCount = dynamicListenerCounts ? 0 : 1;
+        RequireListenerCount(
+            options.EnableRegistrationListener, options.RegistrationListenerCount, minimumListenerCount, nameof(WolverineSettings.RegistrationListenerCount), failures);
+        RequireListenerCount(
+            options.EnableOutboundListener, options.OutboundListenerCount, minimumListenerCount, nameof(WolverineSettings.OutboundListenerCount), failures);
+        RequireListenerCount(
+            options.EnableValidationListener, options.ValidationListenerCount, minimumListenerCount, nameof(WolverineSettings.ValidationListenerCount), failures);
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
@@ -108,11 +118,11 @@ public class WolverineSettingsValidator : IValidateOptions<WolverineSettings>
         }
     }
 
-    private static void RequirePositiveListenerCount(bool listenerEnabled, int listenerCount, string propertyName, List<string> failures)
+    private static void RequireListenerCount(bool listenerEnabled, int listenerCount, int minimum, string propertyName, List<string> failures)
     {
-        if (listenerEnabled && listenerCount < 1)
+        if (listenerEnabled && listenerCount < minimum)
         {
-            failures.Add($"'{SectionName}:{propertyName}' must be at least 1 when the listener is enabled, but was {listenerCount}.");
+            failures.Add($"'{SectionName}:{propertyName}' must be at least {minimum} when the listener is enabled, but was {listenerCount}.");
         }
     }
 }

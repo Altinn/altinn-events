@@ -230,6 +230,43 @@ public class WolverineSettingsValidatorTests
         Assert.Contains("'WolverineSettings:OutboundListenerCount' must be at least 1", failure);
     }
 
+    /// <summary>
+    /// With dynamic listener counts (database enabled), 0 is a valid target that pauses the listener.
+    /// </summary>
+    [Fact]
+    public void Validate_DynamicCounts_EnabledListenerWithZeroCount_Succeeds()
+    {
+        // Arrange
+        WolverineSettingsValidator validator = new(dynamicListenerCounts: true);
+        WolverineSettings settings = CreateValidSettings();
+        settings.EnableOutboundListener = true;
+        settings.OutboundListenerCount = 0;
+
+        // Act
+        ValidateOptionsResult result = validator.Validate(Options.DefaultName, settings);
+
+        // Assert
+        Assert.True(result.Succeeded, result.FailureMessage);
+    }
+
+    [Fact]
+    public void Validate_DynamicCounts_EnabledListenerWithNegativeCount_Fails()
+    {
+        // Arrange
+        WolverineSettingsValidator validator = new(dynamicListenerCounts: true);
+        WolverineSettings settings = CreateValidSettings();
+        settings.EnableOutboundListener = true;
+        settings.OutboundListenerCount = -1;
+
+        // Act
+        ValidateOptionsResult result = validator.Validate(Options.DefaultName, settings);
+
+        // Assert
+        Assert.True(result.Failed);
+        string failure = Assert.Single(result.Failures);
+        Assert.Contains("'WolverineSettings:OutboundListenerCount' must be at least 0", failure);
+    }
+
     [Fact]
     public void Validate_DisabledListenerWithZeroCount_Succeeds()
     {

@@ -134,7 +134,8 @@ The Events API refuses to start, with an error naming the configuration key, whe
 - `WolverineSettings:ServiceBusConnectionString` is missing or is not a valid Azure Service Bus connection string.
 - `WolverineSettings:OutboundQueueName` is empty.
 - `WolverineSettings:RegistrationQueueName` or `WolverineSettings:ValidationQueueName` is empty while a publisher or listener for that queue is enabled.
-- A listener is enabled with a listener count below 1.
+- A listener is enabled with a listener count below 1, or below 0 when listener counts are managed dynamically
+  (`PostgreSQLSettings:EnableDBConnection` is on). With dynamic counts, 0 pauses the listener.
 
 ### Who consumes the outbound queue
 

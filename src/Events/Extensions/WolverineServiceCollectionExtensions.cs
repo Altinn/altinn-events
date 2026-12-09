@@ -37,7 +37,7 @@ public static class WolverineServiceCollectionExtensions
         WolverineSettings wolverineSettings = config.GetSection("WolverineSettings").Get<WolverineSettings>() ?? new WolverineSettings();
         bool dynamicListeners = config.GetValue<bool>("PostgreSQLSettings:EnableDBConnection");
 
-        ValidateSettings(wolverineSettings);
+        ValidateSettings(wolverineSettings, dynamicListeners);
 
         services.AddWolverine(opts =>
         {
@@ -68,9 +68,9 @@ public static class WolverineServiceCollectionExtensions
     /// <see cref="WolverineSettingsValidator"/>. Runs before Wolverine is configured, so startup fails with
     /// a clear message instead of an error from deep inside the Azure Service Bus transport.
     /// </summary>
-    internal static void ValidateSettings(WolverineSettings settings)
+    internal static void ValidateSettings(WolverineSettings settings, bool dynamicListenerCounts)
     {
-        ValidateOptionsResult result = new WolverineSettingsValidator().Validate(Options.DefaultName, settings);
+        ValidateOptionsResult result = new WolverineSettingsValidator(dynamicListenerCounts).Validate(Options.DefaultName, settings);
 
         if (result.Failed)
         {
