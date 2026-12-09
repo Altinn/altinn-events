@@ -101,6 +101,20 @@ public class WolverineSettingsValidator(bool dynamicListenerCounts = false) : IV
             if (properties.Endpoint is null)
             {
                 failures.Add($"'{key}' is not a valid Azure Service Bus connection string: it has no Endpoint.");
+                return;
+            }
+
+            // Parse accepts partial credentials, which ServiceBusClient rejects later without naming the key.
+            // Require exactly one of a complete SharedAccessKeyName/SharedAccessKey pair or a SharedAccessSignature.
+            bool hasKeyName = !string.IsNullOrEmpty(properties.SharedAccessKeyName);
+            bool hasKey = !string.IsNullOrEmpty(properties.SharedAccessKey);
+            bool hasSignature = !string.IsNullOrEmpty(properties.SharedAccessSignature);
+
+            if (hasKeyName != hasKey || (hasKeyName && hasSignature) || (!hasKeyName && !hasSignature))
+            {
+                failures.Add(
+                    $"'{key}' is not a valid Azure Service Bus connection string: it needs either SharedAccessKeyName " +
+                    "and SharedAccessKey, or SharedAccessSignature.");
             }
         }
         catch (Exception e) when (e is FormatException or ArgumentException)

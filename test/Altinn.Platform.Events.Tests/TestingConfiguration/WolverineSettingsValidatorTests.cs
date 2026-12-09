@@ -2,8 +2,11 @@
 
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 
 using Altinn.Platform.Events.Configuration;
+
+using Azure.Messaging.ServiceBus;
 
 using Microsoft.Extensions.Options;
 
@@ -18,6 +21,9 @@ public class WolverineSettingsValidatorTests
 {
     private const string EmulatorConnectionString =
         "Endpoint=sb://127.0.0.1;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;";
+
+    private const string SharedAccessSignature =
+        "SharedAccessSignature sr=https%3a%2f%2fexample.servicebus.windows.net%2f&sig=c2lnbmF0dXJl&se=4102444800&skn=Root";
 
     private readonly WolverineSettingsValidator _validator = new();
 
@@ -131,6 +137,50 @@ public class WolverineSettingsValidatorTests
         string failure = Assert.Single(result.Failures);
         Assert.Contains("'WolverineSettings:ServiceBusConnectionString' is not a valid Azure Service Bus connection string", failure);
         Assert.DoesNotContain("secret-value", failure);
+    }
+
+    /// <summary>
+    /// <see cref="ServiceBusConnectionStringProperties.Parse"/> accepts these, but <see cref="ServiceBusClient"/>
+    /// rejects them. The validator must catch them first, with an error that names the configuration key.
+    /// </summary>
+    [Theory]
+    [InlineData("Endpoint=sb://example.servicebus.windows.net/;")]
+    [InlineData("Endpoint=sb://example.servicebus.windows.net/;SharedAccessKeyName=RootManageSharedAccessKey")]
+    [InlineData("Endpoint=sb://example.servicebus.windows.net/;SharedAccessKey=secret-value")]
+    [InlineData("Endpoint=sb://example.servicebus.windows.net/;SharedAccessKeyName=Root;SharedAccessKey=secret-value;SharedAccessSignature=" + SharedAccessSignature)]
+    public void Validate_IncompleteOrConflictingCredentials_FailsLikeServiceBusClient(string connectionString)
+    {
+        // Arrange
+        WolverineSettings settings = CreateValidSettings();
+        settings.ServiceBusConnectionString = connectionString;
+
+        // Act
+        ValidateOptionsResult result = _validator.Validate(Options.DefaultName, settings);
+
+        // Assert
+        Assert.True(result.Failed);
+        string failure = Assert.Single(result.Failures);
+        Assert.Contains("needs either SharedAccessKeyName and SharedAccessKey, or SharedAccessSignature", failure);
+        Assert.DoesNotContain("secret-value", failure);
+        Assert.ThrowsAny<ArgumentException>(() => new ServiceBusClient(connectionString));
+    }
+
+    [Theory]
+    [InlineData(EmulatorConnectionString)]
+    [InlineData("Endpoint=sb://example.servicebus.windows.net/;SharedAccessKeyName=Root;SharedAccessKey=c2VjcmV0")]
+    [InlineData("Endpoint=sb://example.servicebus.windows.net/;SharedAccessSignature=" + SharedAccessSignature)]
+    public async Task Validate_CompleteCredentials_SucceedsLikeServiceBusClient(string connectionString)
+    {
+        // Arrange
+        WolverineSettings settings = CreateValidSettings();
+        settings.ServiceBusConnectionString = connectionString;
+
+        // Act
+        ValidateOptionsResult result = _validator.Validate(Options.DefaultName, settings);
+
+        // Assert
+        Assert.True(result.Succeeded, result.FailureMessage);
+        await using ServiceBusClient client = new(connectionString);
     }
 
     [Theory]
