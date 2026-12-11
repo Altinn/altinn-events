@@ -18,7 +18,6 @@ using Wolverine.AzureServiceBus;
 // Results are logged by the function app: search Application Insights for "SubscriptionProbe result".
 bool dryRun = args.Contains("--dry-run");
 
-dryRun = true;
 int? limit = null;
 int limitIndex = Array.IndexOf(args, "--limit");
 
@@ -33,7 +32,6 @@ if (limitIndex >= 0)
     limit = parsedLimit;
 }
 
-limit = 100;
 IConfigurationRoot config = new ConfigurationBuilder()
     .AddJsonFile("appsettings.json", true, true)
     .AddUserSecrets(Assembly.GetExecutingAssembly())

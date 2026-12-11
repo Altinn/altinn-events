@@ -13,7 +13,7 @@
     "KeyVault:KeyVaultURI": "https://altinn-at22-kv.vault.azure.net/",
     "WolverineSettings:EnableOutboundListener": "true",
     "WolverineSettings:EnableValidationListener": "true",
-    "WolverineSettings:EnableProbeListener": "true",
+    "WolverineSettings:EnableProbeListener": "false",
     "SubscriptionProbe:SendBearerToken": "false",
     "WolverineSettings:ServiceBusConnectionString": "Endpoint=sb://127.0.0.1;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
   }

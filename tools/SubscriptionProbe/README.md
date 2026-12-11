@@ -23,9 +23,9 @@ Because only already validated subscriptions are probed, the endpoint has accept
 1. Enable the probe listener on the function app with `SubscriptionProbe:SendBearerToken` = `false`.
 2. Run the tool (below) and wait for the queue to drain.
 3. Set `SubscriptionProbe:SendBearerToken` = `true`, restart the function app, and run the tool again.
-4. Compare the two runs in Application Insights.
+4. In Application Insights, look for failed probes (logged at `Warning`) from the run with the token enabled. Only failures are recorded; successful probes are logged at `Information` and are not captured by default.
 
-Any non-2xx response counts as a failed call. A subscription that succeeds without the token but fails with it will break if authentication is enabled.
+Any non-2xx response counts as a failed call. A subscription that fails with the token enabled will break if authentication is enabled.
 
 ```
 traces
@@ -35,18 +35,18 @@ traces
           StatusCode = tostring(customDimensions.StatusCode), Error = tostring(customDimensions.Error)
 ```
 
-Only the endpoint host is logged, since an endpoint URL may contain a secret. Use the subscription id to look up the full endpoint.
+The probe's own log line contains only the endpoint host, since an endpoint URL may contain a secret. Use the subscription id to look up the full endpoint. Note that Application Insights dependency telemetry for the outbound HTTP calls may still record the full request URL, including path and query, in the `dependencies` table, so restrict access to that workspace accordingly.
 
 ## Configuration
 
 Settings are needed, via user secrets (from the project directory):
 
 ```
-dotnet user-secrets set "EventsDbSettings:ConnectionString" <postgresql connection string>
-dotnet user-secrets set "ServiceBusSettings:ConnectionString" <service bus connection string>
+dotnet user-secrets set "EventsDbSettings:ConnectionString" "<postgresql connection string>"
+dotnet user-secrets set "ServiceBusSettings:ConnectionString" "<service bus connection string>"
 ```
 
-The defaults in `appsettings.json` work against the local database and Service Bus emulator (`emulator/docker-compose.yaml` at the repo root). `ServiceBusSettings:ProbeQueueName` defaults to `altinn.events.subscription.probe`.
+The defaults in `appsettings.json` are placeholders: the database password is the literal `{0}`, and the Service Bus key is `SAS_KEY_VALUE`. Override both connection strings as above for your environment. The probe queue is not defined in the Service Bus emulator config (`emulator/config.json`), so point the tool at a Service Bus namespace where `altinn.events.subscription.probe` exists, or add the queue to the emulator config yourself. `ServiceBusSettings:ProbeQueueName` defaults to `altinn.events.subscription.probe`.
 
 ## Running
 
