@@ -66,7 +66,7 @@ public class RegisteredEventsProcessingService(
             
             activity?.SetTag("EventId", claimedEvent.CloudEvent.Id);
 
-            await outboundService.PostOutbound(claimedEvent.CloudEvent, cancellationToken, true);
+            await outboundService.PostOutbound(claimedEvent.CloudEvent, cancellationToken);
             await cloudEventRepository.MarkEventProcessedAsync(unitOfWork, claimedEvent.SequenceNo, cancellationToken);
             await unitOfWorkRepository.CommitUnitOfWork(unitOfWork);
 

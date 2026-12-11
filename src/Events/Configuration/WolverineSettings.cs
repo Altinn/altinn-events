@@ -23,6 +23,13 @@ public class WolverineSettings
     /// <summary>
     /// Enables the Wolverine listener on the outbound queue.
     /// </summary>
+    /// <remarks>
+    /// Registered events are always published to the outbound queue, regardless of this flag. Exactly one
+    /// app must consume that queue: Events.Functions while it owns outbound delivery, then this API after
+    /// the cutover in #1076. Keep this flag off until Events.Functions' outbound listener has been turned
+    /// off. Startup validation only sees this app's settings, so it cannot verify that the queue has a
+    /// consumer.
+    /// </remarks>
     public bool EnableOutboundListener { get; set; } = false;
 
     /// <summary>
@@ -31,16 +38,8 @@ public class WolverineSettings
     public bool EnableValidationListener { get; set; } = false;
 
     /// <summary>
-    /// True when any publisher or listener flag is enabled. Drives whether Wolverine's Azure Service Bus
-    /// transport is configured at all.
-    /// </summary>
-    public bool IsAzureServiceBusEnabled =>
-        EnableRegistrationPublisher || EnableValidationPublisher ||
-        EnableRegistrationListener || 
-        EnableOutboundListener || EnableValidationListener;
-
-    /// <summary>
-    /// Connection string for Azure Service Bus.
+    /// Connection string for Azure Service Bus. Always required, since registered events are always
+    /// forwarded to the outbound queue.
     /// </summary>
     public string ServiceBusConnectionString { get; set; }
 
@@ -79,7 +78,8 @@ public class WolverineSettings
     public QueueRetryPolicy ValidationQueuePolicy { get; set; } = new();
 
     /// <summary>
-    /// Azure Service Bus queue name for event outbound.
+    /// Azure Service Bus queue name for event outbound. Always required, since registered events are
+    /// always forwarded to this queue.
     /// </summary>
     public string OutboundQueueName { get; set; }
 

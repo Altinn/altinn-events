@@ -133,7 +133,6 @@ public class IntegrationTestWebApplicationFactory(IntegrationTestContainersFixtu
         var successReceipt = new Models.QueuePostReceipt { Success = true };
 
         mock.Setup(x => x.EnqueueRegistration(It.IsAny<string>())).ReturnsAsync(successReceipt);
-        mock.Setup(x => x.EnqueueOutbound(It.IsAny<string>())).ReturnsAsync(successReceipt);
         mock.Setup(x => x.EnqueueSubscriptionValidation(It.IsAny<string>())).ReturnsAsync(successReceipt);
 
         return mock.Object;
@@ -215,7 +214,7 @@ public class IntegrationTestWebApplicationFactory(IntegrationTestContainersFixtu
 
     private async Task DrainAllDeadLetterQueuesAsync()
     {
-        if (WolverineSettings == null || !WolverineSettings.IsAzureServiceBusEnabled)
+        if (WolverineSettings == null)
         {
             return;
         }

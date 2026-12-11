@@ -69,7 +69,7 @@ public class RegisteredEventsProcessingServiceTests
         Assert.False(result);
         _unitOfWorkRepositoryMock.Verify(u => u.RollbackUnitOfWork(_unitOfWork), Times.Once);
         _unitOfWorkRepositoryMock.Verify(u => u.CommitUnitOfWork(It.IsAny<UnitOfWork>()), Times.Never);
-        _outboundServiceMock.Verify(o => o.PostOutbound(It.IsAny<CloudEvent>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()), Times.Never);
+        _outboundServiceMock.Verify(o => o.PostOutbound(It.IsAny<CloudEvent>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     /// <summary>
@@ -95,7 +95,7 @@ public class RegisteredEventsProcessingServiceTests
             .ReturnsAsync(claimedEvent);
 
         _outboundServiceMock
-            .Setup(o => o.PostOutbound(claimedEvent.CloudEvent, It.IsAny<CancellationToken>(), true))
+            .Setup(o => o.PostOutbound(claimedEvent.CloudEvent, It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
         var target = GetTarget();
@@ -105,7 +105,7 @@ public class RegisteredEventsProcessingServiceTests
 
         // Assert
         Assert.True(result);
-        _outboundServiceMock.Verify(o => o.PostOutbound(claimedEvent.CloudEvent, It.IsAny<CancellationToken>(), true), Times.Once);
+        _outboundServiceMock.Verify(o => o.PostOutbound(claimedEvent.CloudEvent, It.IsAny<CancellationToken>()), Times.Once);
         _cloudEventRepositoryMock.Verify(r => r.MarkEventProcessedAsync(_unitOfWork, claimedEvent.SequenceNo, It.IsAny<CancellationToken>()), Times.Once);
         _unitOfWorkRepositoryMock.Verify(u => u.CommitUnitOfWork(_unitOfWork), Times.Once);
         _unitOfWorkRepositoryMock.Verify(u => u.RollbackUnitOfWork(It.IsAny<UnitOfWork>()), Times.Never);
@@ -136,7 +136,7 @@ public class RegisteredEventsProcessingServiceTests
             .ReturnsAsync(claimedEvent);
 
         _outboundServiceMock
-            .Setup(o => o.PostOutbound(claimedEvent.CloudEvent, It.IsAny<CancellationToken>(), true))
+            .Setup(o => o.PostOutbound(claimedEvent.CloudEvent, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Outbound delivery failed"));
 
         var target = GetTarget();
@@ -179,7 +179,7 @@ public class RegisteredEventsProcessingServiceTests
             .ReturnsAsync(claimedEvent);
 
         _outboundServiceMock
-            .Setup(o => o.PostOutbound(claimedEvent.CloudEvent, It.IsAny<CancellationToken>(), true))
+            .Setup(o => o.PostOutbound(claimedEvent.CloudEvent, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Outbound delivery failed"));
 
         _cloudEventRepositoryMock
@@ -229,7 +229,7 @@ public class RegisteredEventsProcessingServiceTests
             .ReturnsAsync(claimedEvent);
 
         _outboundServiceMock
-            .Setup(o => o.PostOutbound(claimedEvent.CloudEvent, It.IsAny<CancellationToken>(), true))
+            .Setup(o => o.PostOutbound(claimedEvent.CloudEvent, It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
         _cloudEventRepositoryMock
@@ -415,7 +415,7 @@ public class RegisteredEventsProcessingServiceTests
             .ReturnsAsync(claimedEvent);
 
         _outboundServiceMock
-            .Setup(o => o.PostOutbound(claimedEvent.CloudEvent, It.IsAny<CancellationToken>(), true))
+            .Setup(o => o.PostOutbound(claimedEvent.CloudEvent, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new OperationCanceledException());
 
         var target = GetTarget();
@@ -456,7 +456,7 @@ public class RegisteredEventsProcessingServiceTests
             .ReturnsAsync(claimedEvent);
 
         _outboundServiceMock
-            .Setup(o => o.PostOutbound(claimedEvent.CloudEvent, It.IsAny<CancellationToken>(), true))
+            .Setup(o => o.PostOutbound(claimedEvent.CloudEvent, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Outbound delivery failed"));
 
         _cloudEventRepositoryMock
@@ -513,7 +513,7 @@ public class RegisteredEventsProcessingServiceTests
 
         // Assert
         Assert.False(result);
-        _outboundServiceMock.Verify(o => o.PostOutbound(It.IsAny<CloudEvent>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()), Times.Never);
+        _outboundServiceMock.Verify(o => o.PostOutbound(It.IsAny<CloudEvent>(), It.IsAny<CancellationToken>()), Times.Never);
         _unitOfWorkRepositoryMock.Verify(u => u.RollbackUnitOfWork(_unitOfWork), Times.Once);
         _unitOfWorkRepositoryMock.Verify(u => u.RollbackUnitOfWorkToSavepoint(It.IsAny<UnitOfWork>(), It.IsAny<string>()), Times.Never);
         _cloudEventRepositoryMock.Verify(r => r.MarkEventRetryAsync(It.IsAny<UnitOfWork>(), It.IsAny<long>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -547,7 +547,7 @@ public class RegisteredEventsProcessingServiceTests
             .ReturnsAsync(claimedEvent);
 
         _outboundServiceMock
-            .Setup(o => o.PostOutbound(claimedEvent.CloudEvent, It.IsAny<CancellationToken>(), true))
+            .Setup(o => o.PostOutbound(claimedEvent.CloudEvent, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Outbound delivery failed"));
 
         _unitOfWorkRepositoryMock

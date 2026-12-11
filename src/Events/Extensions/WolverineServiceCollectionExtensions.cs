@@ -10,6 +10,7 @@ using Altinn.Platform.Events.Wolverine.Publishers;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 using Wolverine;
 using Wolverine.AzureServiceBus;
@@ -23,28 +24,32 @@ namespace Altinn.Platform.Events.Extensions;
 public static class WolverineServiceCollectionExtensions
 {
     /// <summary>
-    /// Adds Wolverine, and registers the flag-driven Azure Service Bus vs. legacy Storage Queue
-    /// publishers and listeners for each queue.
+    /// Validates the Wolverine settings, adds Wolverine with its Azure Service Bus transport, and registers
+    /// the outbound publisher plus the flag-driven publishers and listeners for the other queues.
     /// </summary>
+    /// <remarks>
+    /// The Azure Service Bus transport and the outbound publisher are always configured, since registered
+    /// events are always forwarded to the outbound queue.
+    /// </remarks>
+    /// <exception cref="OptionsValidationException">The Wolverine settings are missing or invalid.</exception>
     public static void AddWolverineServices(this IServiceCollection services, IConfiguration config, IHostEnvironment env)
     {
         WolverineSettings wolverineSettings = config.GetSection("WolverineSettings").Get<WolverineSettings>() ?? new WolverineSettings();
         bool dynamicListeners = config.GetValue<bool>("PostgreSQLSettings:EnableDBConnection");
 
+        ValidateSettings(wolverineSettings, dynamicListeners);
+
         services.AddWolverine(opts =>
         {
-            if (wolverineSettings.IsAzureServiceBusEnabled)
-            {
-                opts.ConfigureEventsDefaults(env, wolverineSettings.ServiceBusConnectionString);
+            opts.ConfigureEventsDefaults(env, wolverineSettings.ServiceBusConnectionString);
 
-                AddRegistrationPublisher(wolverineSettings, opts);
-                AddOutboundPublisher(wolverineSettings, opts);
-                AddValidationPublisher(wolverineSettings, opts);
+            AddRegistrationPublisher(wolverineSettings, opts);
+            AddOutboundPublisher(wolverineSettings, opts);
+            AddValidationPublisher(wolverineSettings, opts);
 
-                AddRegistrationListener(wolverineSettings, opts, dynamicListeners);
-                AddOutboundListener(wolverineSettings, opts, dynamicListeners);
-                AddValidationListener(wolverineSettings, opts, dynamicListeners);
-            }
+            AddRegistrationListener(wolverineSettings, opts, dynamicListeners);
+            AddOutboundListener(wolverineSettings, opts, dynamicListeners);
+            AddValidationListener(wolverineSettings, opts, dynamicListeners);
         });
 
         if (dynamicListeners &&
@@ -56,6 +61,21 @@ public static class WolverineServiceCollectionExtensions
 
         RegisterRegistrationEventPublisher(services, wolverineSettings);
         RegisterSubscriptionValidationPublisher(services, wolverineSettings);
+    }
+
+    /// <summary>
+    /// Throws an <see cref="OptionsValidationException"/> listing every problem found by
+    /// <see cref="WolverineSettingsValidator"/>. Runs before Wolverine is configured, so startup fails with
+    /// a clear message instead of an error from deep inside the Azure Service Bus transport.
+    /// </summary>
+    internal static void ValidateSettings(WolverineSettings settings, bool dynamicListenerCounts)
+    {
+        ValidateOptionsResult result = new WolverineSettingsValidator(dynamicListenerCounts).Validate(Options.DefaultName, settings);
+
+        if (result.Failed)
+        {
+            throw new OptionsValidationException(Options.DefaultName, typeof(WolverineSettings), result.Failures);
+        }
     }
 
     private static void AddRegistrationPublisher(WolverineSettings settings, WolverineOptions opts)
