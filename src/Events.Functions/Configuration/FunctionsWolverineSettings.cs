@@ -20,7 +20,9 @@ public class FunctionsWolverineSettings
     public bool EnableValidationListener { get; set; } = false;
 
     /// <summary>
-    /// Enables the Wolverine listener on the subscription probe queue.
+    /// Enables the Wolverine listener on the subscription probe queue. This is an optional add-on and is
+    /// deliberately not part of <see cref="IsAzureServiceBusEnabled"/>: it only takes effect when the outbound
+    /// or validation listener is also enabled, since that is what configures the Azure Service Bus transport.
     /// </summary>
     public bool EnableProbeListener { get; set; } = false;
 

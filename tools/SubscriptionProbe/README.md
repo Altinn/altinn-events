@@ -14,7 +14,7 @@ Because only already validated subscriptions are probed, the endpoint has accept
 
 | Setting | Purpose |
 | --- | --- |
-| `WolverineSettings:EnableProbeListener` | Enables the listener on the probe queue (`altinn.events.subscription.probe`). |
+| `WolverineSettings:EnableProbeListener` | Enables the listener on the probe queue (`altinn.events.subscription.probe`). Only takes effect when `EnableOutboundListener` or `EnableValidationListener` is also enabled, as those configure the Service Bus transport. |
 | `SubscriptionProbe:SendBearerToken` | `false` sends the probe without a token, `true` adds a Maskinporten bearer token. Requires `EventsWebhookClient:MaskinportenSettings`. Restart the app after changing it. |
 | `SubscriptionProbe:RequestTimeoutSeconds` | Request timeout, default 30. |
 
