@@ -1,0 +1,3 @@
+# The exported development certificate, and local settings.
+.local/
+appsettings.Local.json
