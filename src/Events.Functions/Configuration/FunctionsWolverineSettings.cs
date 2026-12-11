@@ -20,7 +20,14 @@ public class FunctionsWolverineSettings
     public bool EnableValidationListener { get; set; } = false;
 
     /// <summary>
-    /// True when either listener flag is enabled. Drives whether Wolverine's Azure Service Bus
+    /// Enables the Wolverine listener on the subscription probe queue. This is an optional add-on and is
+    /// deliberately not part of <see cref="IsAzureServiceBusEnabled"/>: it only takes effect when the outbound
+    /// or validation listener is also enabled, since that is what configures the Azure Service Bus transport.
+    /// </summary>
+    public bool EnableProbeListener { get; set; } = false;
+
+    /// <summary>
+    /// True when any listener flag is enabled. Drives whether Wolverine's Azure Service Bus
     /// transport is configured at all.
     /// </summary>
     public bool IsAzureServiceBusEnabled => EnableOutboundListener || EnableValidationListener;
@@ -71,4 +78,14 @@ public class FunctionsWolverineSettings
         CooldownDelaysMs = [1000],
         ScheduleDelaysMs = [30000, 60000, 120000, 120000, 120000]
     };
+
+    /// <summary>
+    /// Azure Service Bus queue name for subscription probes.
+    /// </summary>
+    public string ProbeQueueName { get; set; } = "altinn.events.subscription.probe";
+
+    /// <summary>
+    /// Number of listeners to be used against the probe queue (per pod).
+    /// </summary>
+    public int ProbeListenerCount { get; set; } = 1;
 }
