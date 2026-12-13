@@ -87,18 +87,21 @@ public class ValidationQueueRetryTests(IntegrationTestContainersFixture fixture)
 
         await using (factory)
         {
+            Assert.Equal(new[] { 100, 100, 100 }, factory.WolverineSettings.ValidationQueuePolicy.CooldownDelaysMs);
+            Assert.Equal(new[] { 500, 500, 500, 500, 500 }, factory.WolverineSettings.ValidationQueuePolicy.ScheduleDelaysMs);
+
             var subscription = await SubscriptionTestData.CreateTestSubscriptionInDb(factory);
             var command = new ValidateSubscriptionCommand(subscription);
 
             // Act
             await factory.PublishMessageAsync(command);
 
-            // Assert - Wait for message to appear in dead letter queue after retries exhaust
+            // Allow time for emulator processing in addition to the configured retry delays.
             var deadLetterMessage = await ServiceBusTestUtils.WaitForDeadLetterMessageAsync(
                 _fixture,
                 factory.WolverineSettings.ValidationQueueName,
-                TimeSpan.FromSeconds(5));
-            Assert.NotNull(deadLetterMessage);
+                TimeSpan.FromSeconds(30));
+            Assert.True(deadLetterMessage != null, $"No dead-letter message received; webhook attempts: {Volatile.Read(ref attemptCount)}.");
 
             // Assert - Verify the handler was called the expected number of times
             // RetryWithCooldown(100ms, 100ms, 100ms) = 3 retries within same lock
