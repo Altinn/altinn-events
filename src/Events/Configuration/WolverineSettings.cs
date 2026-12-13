@@ -93,4 +93,9 @@ public class WolverineSettings
     /// Retry policy configuration for the outbound queue.
     /// </summary>
     public QueueRetryPolicy OutboundQueuePolicy { get; set; } = new();
+
+    /// <summary>
+    /// Gets or sets the maximum number of calls that can run concurrently.
+    /// </summary>
+    public int MaximumConcurrentCalls { get; set; } = 20;
 }
