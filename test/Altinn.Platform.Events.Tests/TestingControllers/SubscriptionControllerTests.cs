@@ -28,6 +28,8 @@ using Microsoft.Extensions.Options;
 
 using Moq;
 
+using Wolverine;
+
 using Xunit;
 
 namespace Altinn.Platform.Events.Tests.TestingControllers
@@ -590,6 +592,8 @@ namespace Altinn.Platform.Events.Tests.TestingControllers
 
                     builder.ConfigureTestServices(services =>
                     {
+                        services.DisableAllExternalWolverineTransports();
+
                         if (appSubscriptionServiceMock != null)
                         {
                             services.AddSingleton(appSubscriptionServiceMock);

@@ -22,6 +22,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Moq;
+using Wolverine;
 using Xunit;
 
 namespace Altinn.Platform.Events.Tests.TestingControllers;
@@ -170,6 +171,8 @@ public partial class IntegrationTests
 
                 builder.ConfigureTestServices(services =>
                 {
+                    services.DisableAllExternalWolverineTransports();
+
                     services.AddSingleton(eventsService);
 
                     if (traceLogService != null)
