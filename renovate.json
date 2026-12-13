@@ -7,6 +7,12 @@
     {
       "matchPackageNames": ["Microsoft.IdentityModel.Tokens"],
       "allowedVersions": "<=6.23.0"
+    },
+    {
+      "description": "Test Postgres must match the version deployed to our environments. Keep allowedVersions in sync with the tag in container-images.json when the environments are upgraded.",
+      "matchFileNames": ["test/**/container-images.json"],
+      "matchPackageNames": ["postgres"],
+      "allowedVersions": "<=17.11"
     }
   ],
   "customManagers": [
