@@ -117,6 +117,7 @@ public static class WolverineServiceCollectionExtensions
         }
 
         opts.ListenToAzureServiceBusQueue(settings.RegistrationQueueName)
+            .MaximumConcurrentCalls(settings.MaximumConcurrentCalls)
             .ListenerCount(dynamicListeners ? Math.Max(1, settings.RegistrationListenerCount) : settings.RegistrationListenerCount)
             .ProcessInline();
         opts.Policies.Add(new RegistrationEventHandlerPolicy(settings));
@@ -130,6 +131,7 @@ public static class WolverineServiceCollectionExtensions
         }
 
         opts.ListenToAzureServiceBusQueue(settings.OutboundQueueName)
+            .MaximumConcurrentCalls(settings.MaximumConcurrentCalls)
             .ListenerCount(dynamicListeners ? Math.Max(1, settings.OutboundListenerCount) : settings.OutboundListenerCount)
             .ProcessInline();
         opts.Policies.Add(new OutboundEventHandlerPolicy(settings));
@@ -143,6 +145,7 @@ public static class WolverineServiceCollectionExtensions
         }
 
         opts.ListenToAzureServiceBusQueue(settings.ValidationQueueName)
+            .MaximumConcurrentCalls(settings.MaximumConcurrentCalls)
             .ListenerCount(dynamicListeners ? Math.Max(1, settings.ValidationListenerCount) : settings.ValidationListenerCount)
             .ProcessInline();
         opts.Policies.Add(new ValidationEventHandlerPolicy(settings));

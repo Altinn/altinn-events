@@ -63,6 +63,7 @@ public static class WolverineServiceCollectionExtensions
         }
 
         opts.ListenToAzureServiceBusQueue(settings.OutboundQueueName)
+            .MaximumConcurrentCalls(settings.MaximumConcurrentCalls)
             .ListenerCount(settings.OutboundListenerCount)
             .ProcessInline();
         opts.Policies.Add(new OutboundEventHandlerPolicy(settings));
@@ -76,6 +77,7 @@ public static class WolverineServiceCollectionExtensions
         }
 
         opts.ListenToAzureServiceBusQueue(settings.ValidationQueueName)
+            .MaximumConcurrentCalls(settings.MaximumConcurrentCalls)
             .ListenerCount(settings.ValidationListenerCount)
             .ProcessInline();
         opts.Policies.Add(new ValidationEventHandlerPolicy(settings));

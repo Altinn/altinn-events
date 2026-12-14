@@ -71,4 +71,9 @@ public class FunctionsWolverineSettings
         CooldownDelaysMs = [1000],
         ScheduleDelaysMs = [30000, 60000, 120000, 120000, 120000]
     };
+
+    /// <summary>
+    /// Gets or sets the maximum number of calls that can run concurrently.
+    /// </summary>
+    public int MaximumConcurrentCalls { get; set; } = 20;
 }
