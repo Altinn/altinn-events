@@ -29,6 +29,8 @@ using Microsoft.Extensions.Options;
 
 using Moq;
 
+using Wolverine;
+
 using Xunit;
 
 namespace Altinn.Platform.Events.Tests.TestingControllers
@@ -190,6 +192,8 @@ namespace Altinn.Platform.Events.Tests.TestingControllers
 
                     builder.ConfigureTestServices(services =>
                     {
+                        services.DisableAllExternalWolverineTransports();
+
                         services.AddSingleton(eventsService);
 
                         // Set up mock authentication so that not well known endpoint is used

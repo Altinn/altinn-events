@@ -80,6 +80,11 @@ public class FunctionsWolverineSettings
     };
 
     /// <summary>
+    /// Gets or sets the maximum number of calls that can run concurrently.
+    /// </summary>
+    public int MaximumConcurrentCalls { get; set; } = 20;
+
+    /// <summary>
     /// Azure Service Bus queue name for subscription probes.
     /// </summary>
     public string ProbeQueueName { get; set; } = "altinn.events.subscription.probe";

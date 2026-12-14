@@ -1,10 +1,4 @@
 vulnerabilities:
-  - id: CVE-2026-124709 # libcrypto3/libssl3
-    statement: Not exploitable - the services use HTTP over TCP and do not use HTTP/3, QUIC or MsQuic (the vulnerability is in OpenSSL's QUIC server stream handling)
-    expired_at: 2026-12-11 # revisit on Friday
-  - id: CVE-2026-107494 # libcrypto3/libssl3
-    statement: Not exploitable - the services use HTTP over TCP and do not use HTTP/3, QUIC or MsQuic (the vulnerability is in OpenSSL's QUIC RETIRE_CONNECTION_ID frame handling)
-    expired_at: 2026-12-11 # revisit on Friday
   - id: CVE-2026-140044 # busybox/busybox-binsh/ssl_client
     statement: Not exploitable - the vulnerability is in the BusyBox httpd OpenRC service (busybox-extras-openrc), which is not installed in the image, and the application does not run BusyBox httpd
-    expired_at: 2026-12-11 # revisit on Friday
+    expired_at: 2026-12-18 # revisit on Friday

@@ -9,8 +9,6 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Altinn.Platform.Events.Clients.Interfaces;
-using Altinn.Platform.Events.Common.Models;
 using Altinn.Platform.Events.Configuration;
 using Altinn.Platform.Events.Extensions;
 using Altinn.Platform.Events.Models;
@@ -43,11 +41,6 @@ namespace Altinn.Platform.Events.Tests.TestingServices
     /// </summary>
     public class OutboundServiceTests
     {
-        private readonly JsonSerializerOptions _serializerOptions = new JsonSerializerOptions
-        {
-            PropertyNameCaseInsensitive = true
-        };
-
         [Fact]
         public async Task PostOutbound_AppEvent_SourceFilterIsSimplified()
         {
@@ -67,11 +60,9 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new List<Subscription>() { GetSubscription() });
 
-            Mock<IEventsQueueClient> queueMock = new();
-            queueMock
-                .Setup(q => q.EnqueueOutbound(It.IsAny<string>())).ReturnsAsync(new QueuePostReceipt { Success = true });
+            Mock<IMessageBus> messageBusMock = new();
 
-            var service = GetOutboundService(queueMock: queueMock.Object, repositoryMock: repositoryMock.Object);
+            var service = GetOutboundService(messageBusMock: messageBusMock, repositoryMock: repositoryMock.Object);
 
             // Act
             await service.PostOutbound(cloudEvent, CancellationToken.None);
@@ -79,7 +70,7 @@ namespace Altinn.Platform.Events.Tests.TestingServices
             // Assert
             repositoryMock.VerifyAll();
 
-            queueMock.Verify(r => r.EnqueueOutbound(It.IsAny<string>()), Times.Once);
+            messageBusMock.Verify(m => m.SendAsync(It.IsAny<OutboundEventCommand>(), It.IsAny<DeliveryOptions>()), Times.Once);
         }
 
         /// <summary>
@@ -102,11 +93,9 @@ namespace Altinn.Platform.Events.Tests.TestingServices
             authorizationMock
                 .Setup(a => a.AuthorizeMultipleConsumersForAltinnAppEvent(It.IsAny<CloudEvent>(), It.IsAny<List<string>>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync([]);
-            Mock<IEventsQueueClient> queueMock = new();
-            queueMock
-                .Setup(q => q.EnqueueOutbound(It.IsAny<string>()));
+            Mock<IMessageBus> messageBusMock = new();
 
-            var service = GetOutboundService(queueMock: queueMock.Object, repositoryMock: repositoryMock.Object, authorizationMock: authorizationMock.Object);
+            var service = GetOutboundService(messageBusMock: messageBusMock, repositoryMock: repositoryMock.Object, authorizationMock: authorizationMock.Object);
 
             // Act
             await service.PostOutbound(cloudEvent, CancellationToken.None);
@@ -114,7 +103,7 @@ namespace Altinn.Platform.Events.Tests.TestingServices
             // Assert
             repositoryMock.VerifyAll();
             authorizationMock.Verify(a => a.AuthorizeMultipleConsumersForAltinnAppEvent(It.IsAny<CloudEvent>(), It.IsAny<List<string>>(), It.IsAny<CancellationToken>()), Times.Never);
-            queueMock.Verify(r => r.EnqueueOutbound(It.IsAny<string>()), Times.Never);
+            messageBusMock.Verify(m => m.SendAsync(It.IsAny<OutboundEventCommand>(), It.IsAny<DeliveryOptions>()), Times.Never);
         }
 
         /// <summary>
@@ -128,14 +117,12 @@ namespace Altinn.Platform.Events.Tests.TestingServices
         /// The test may then be removed.
         /// </remarks>
         [Fact]
-        public async Task PostOutboundEventWithoutSubject_TwoMatchingSubscriptions_AddedToQueue()
+        public async Task PostOutboundEventWithoutSubject_TwoMatchingSubscriptions_Published()
         {
             // Arrange
             CloudEvent cloudEvent = GetCloudEvent(new Uri("urn:testing-events:test-source"), null, "app.instance.process.completed", "urn:altinn:resource:test-source");
 
-            Mock<IEventsQueueClient> queueMock = new();
-            queueMock.Setup(q => q.EnqueueOutbound(It.IsAny<string>()))
-                .ReturnsAsync(new QueuePostReceipt { Success = true });
+            Mock<IMessageBus> messageBusMock = new();
 
             Mock<IAuthorization> authorizationMock = new();
             authorizationMock
@@ -155,13 +142,13 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                     return results;
                 });
 
-            var service = GetOutboundService(queueMock.Object, authorizationMock: authorizationMock.Object);
+            var service = GetOutboundService(messageBusMock: messageBusMock, authorizationMock: authorizationMock.Object);
 
             // Act
             await service.PostOutbound(cloudEvent, CancellationToken.None);
 
             // Assert
-            queueMock.Verify(r => r.EnqueueOutbound(It.IsAny<string>()), Times.Exactly(1));
+            messageBusMock.Verify(m => m.SendAsync(It.IsAny<OutboundEventCommand>(), It.IsAny<DeliveryOptions>()), Times.Exactly(1));
         }
 
         /// <summary>
@@ -175,14 +162,12 @@ namespace Altinn.Platform.Events.Tests.TestingServices
         /// The test may then be removed.
         /// </remarks>
         [Fact]
-        public async Task PostOutboundEventWithoutSubject_ConsumerNotAuthorized_NotAddedToQueue()
+        public async Task PostOutboundEventWithoutSubject_ConsumerNotAuthorized_NotPublished()
         {
             // Arrange
             CloudEvent cloudEvent = GetCloudEvent(new Uri("urn:testing-events:test-source"), null, "app.instance.process.completed", "urn:altinn:resource:test-source");
 
-            Mock<IEventsQueueClient> queueMock = new();
-            queueMock.Setup(q => q.EnqueueOutbound(It.IsAny<string>()))
-                .ReturnsAsync(new QueuePostReceipt { Success = true });
+            Mock<IMessageBus> messageBusMock = new();
 
             Mock<IAuthorization> authorizationMock = new();
             authorizationMock
@@ -216,14 +201,14 @@ namespace Altinn.Platform.Events.Tests.TestingServices
 
             listener.Start();
 
-            var service = GetOutboundService(queueMock.Object, authorizationMock: authorizationMock.Object, telemetryClient: telemetryClient);
+            var service = GetOutboundService(messageBusMock: messageBusMock, authorizationMock: authorizationMock.Object, telemetryClient: telemetryClient);
 
             // Act
             await service.PostOutbound(cloudEvent, CancellationToken.None);
             listener.RecordObservableInstruments();
 
             // Assert
-            queueMock.Verify(r => r.EnqueueOutbound(It.IsAny<string>()), Times.Never);
+            messageBusMock.Verify(m => m.SendAsync(It.IsAny<OutboundEventCommand>(), It.IsAny<DeliveryOptions>()), Times.Never);
 
             Assert.Contains(counterMeasurements, m => m.Name == "events.subscription.authorization.failed" && m.Value == 1);
 
@@ -233,10 +218,10 @@ namespace Altinn.Platform.Events.Tests.TestingServices
         /// <summary>
         /// Scenario: Subscription Repository finds a single match for an outbound event
         /// Expected result: Consumer is not authorized against the event source 
-        /// Success criteria: QueueClient is never called to send the outbound event
+        /// Success criteria: No outbound command is published
         /// </summary>
         [Fact]
-        public async Task PostOutbound_ConsumerNotAuthorized_QueueClientNeverCalled()
+        public async Task PostOutbound_ConsumerNotAuthorized_NothingPublished()
         {
             // Arrange
             CloudEvent cloudEvent = GetCloudEvent(
@@ -250,9 +235,7 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                 .Setup(r => r.GetSubscriptions(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new List<Subscription>() { new Subscription { Consumer = "/org/nav" } });
 
-            Mock<IEventsQueueClient> queueMock = new();
-            queueMock
-                .Setup(q => q.EnqueueOutbound(It.IsAny<string>()));
+            Mock<IMessageBus> messageBusMock = new();
 
             Mock<IAuthorization> authorizationMock = new();
             
@@ -265,7 +248,7 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                 .ReturnsAsync(new Dictionary<string, bool> { { "/org/nav", false } });
 
             var service = GetOutboundService(
-                queueMock: queueMock.Object,
+                messageBusMock: messageBusMock,
                 repositoryMock: repositoryMock.Object,
                 authorizationMock: authorizationMock.Object);
 
@@ -280,19 +263,19 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                     It.Is<List<string>>(list => list.Contains("/org/nav")),
                     It.IsAny<CancellationToken>()),
                 Times.Once);
-            queueMock.Verify(r => r.EnqueueOutbound(It.IsAny<string>()), Times.Never);
+            messageBusMock.Verify(m => m.SendAsync(It.IsAny<OutboundEventCommand>(), It.IsAny<DeliveryOptions>()), Times.Never);
         }
 
         /// <summary>
         /// Scenario:
-        ///   Push an event. Two subscriptions are matching and is authorized
+        ///   Push an event. Three subscriptions are matching and authorized
         /// Expected result:
         ///   The event are pushed to three different subscribers
         /// Success criteria:
-        ///   The enqueue is called for the queue client excactly twice
+        ///   The outbound command is published exactly three times
         /// </summary>
         [Fact]
-        public async Task Push_TwoMatchingAndValidSubscriptions_AddedToQueue()
+        public async Task Push_ThreeMatchingAndValidSubscriptions_Published()
         {
             // Arrange
             CloudEvent cloudEvent = GetCloudEvent(
@@ -301,9 +284,7 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                 "app.instance.process.completed", 
                 "urn:altinn:resource:app_ttd_endring-av-navn-v2");
 
-            Mock<IEventsQueueClient> queueMock = new();
-            queueMock.Setup(q => q.EnqueueOutbound(It.IsAny<string>()))
-                .ReturnsAsync(new QueuePostReceipt { Success = true });
+            Mock<IMessageBus> messageBusMock = new();
 
             Mock<IAuthorization> authorizationMock = new();
             
@@ -331,7 +312,7 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                     return results;
                 });
 
-            var service = GetOutboundService(queueMock.Object, authorizationMock: authorizationMock.Object);
+            var service = GetOutboundService(messageBusMock: messageBusMock, authorizationMock: authorizationMock.Object);
 
             // Act
             await service.PostOutbound(cloudEvent, CancellationToken.None);
@@ -351,29 +332,33 @@ namespace Altinn.Platform.Events.Tests.TestingServices
             Assert.Contains("/org/nav", capturedConsumers);
             Assert.Contains("/user/1337", capturedConsumers);
             
-            queueMock.Verify(
-                r => r.EnqueueOutbound(It.IsAny<string>()), 
+            messageBusMock.Verify(
+                m => m.SendAsync(It.IsAny<OutboundEventCommand>(), It.IsAny<DeliveryOptions>()), 
                 Times.Exactly(3),
-                "Should enqueue 3 times, the forth subscription is filtered out due to source mismatch");
+                "Should publish 3 times, the fourth subscription is filtered out due to source mismatch");
         }
 
         /// <summary>
         /// Scenario:
-        ///   Post a valid event for outbound push. Queue client returns a non-success result.
+        ///   Post a valid event for outbound push. Publishing to the outbound Service Bus queue fails.
         /// Expected result:
-        ///   An error is logged.
+        ///   The exception propagates to the caller.
         /// Success criteria:
-        ///   Log message starts with expected string.
+        ///   PostOutbound throws and no OutboundQueue trace entry is written, so the registered events
+        ///   poller rolls back and retries the event instead of marking it processed.
         /// </summary>
         [Fact]
-        public async Task Push_QueueReportsFailure_ErrorIsLogged()
+        public async Task Push_MessageBusThrows_ExceptionPropagates()
         {
             // Arrange
             CloudEvent cloudEvent = GetCloudEvent(new Uri("https://ttd.apps.altinn.no/ttd/endring-av-navn-v2/instances/1337/123124"), "/party/1337/", "app.instance.process.movedTo.task_1", "urn:altinn:resource:app_ttd_endring-av-navn-v2");
 
-            Mock<IEventsQueueClient> queueMock = new();
-            queueMock.Setup(q => q.EnqueueOutbound(It.IsAny<string>()))
-                .ReturnsAsync(new QueuePostReceipt { Success = false });
+            Mock<IMessageBus> messageBusMock = new();
+            messageBusMock
+                .Setup(m => m.SendAsync(It.IsAny<OutboundEventCommand>(), It.IsAny<DeliveryOptions>()))
+                .ThrowsAsync(new InvalidOperationException("Service Bus unavailable"));
+
+            Mock<ITraceLogService> traceLogServiceMock = new();
 
             Mock<IAuthorization> authorizationMock = new();
             authorizationMock
@@ -383,38 +368,26 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                     { "/user/1337", true }
                 });
 
-            var loggerMock = new Mock<ILogger<OutboundService>>();
-            var telemetryClient = new TelemetryClient();
+            var service = GetOutboundService(messageBusMock: messageBusMock, traceLogServiceMock: traceLogServiceMock, authorizationMock: authorizationMock.Object);
 
-            var service = GetOutboundService(queueMock: queueMock.Object, logger: loggerMock.Object, authorizationMock: authorizationMock.Object, telemetryClient: telemetryClient);
+            // Act & Assert
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.PostOutbound(cloudEvent, CancellationToken.None));
 
-            // Act
-            await service.PostOutbound(cloudEvent, CancellationToken.None);
-
-            // Assert
-            loggerMock.Verify(
-               x => x.Log(
-                   LogLevel.Error,
-                   It.IsAny<EventId>(),
-                   It.Is<It.IsAnyType>((o, t) => o.ToString().StartsWith("OutboundService EnqueueOutbound Failed to send event envelope", StringComparison.InvariantCultureIgnoreCase)),
-                   It.IsAny<Exception>(),
-                   It.IsAny<Func<It.IsAnyType, Exception, string>>()),
-               Times.Once);
-            queueMock.VerifyAll();
-
-            telemetryClient.Dispose();
+            traceLogServiceMock.Verify(
+                t => t.CreateLogEntryWithSubscriptionDetails(It.IsAny<CloudEvent>(), It.IsAny<Subscription>(), TraceLogActivity.OutboundQueue),
+                Times.Never);
         }
 
         /// <summary>
         /// Scenario:
-        ///   Post a valid event for outbound push. The event is enqueued as a RetryableEventWrapper
+        ///   Post a valid event for outbound push. The event is published as an OutboundEventCommand
         /// Expected result:
-        ///   The event is wrapped and contains correct metadata
+        ///   The command payload is a serialized CloudEventEnvelope with the event and subscription details
         /// Success criteria:
-        ///   A single call is made to enqueue the outbound event
+        ///   The payload deserializes back to an envelope matching the event
         /// </summary>
         [Fact]
-        public async Task PostOutbound_EnqueuesRetryableEventWrapper_WithCorrectMetadata()
+        public async Task PostOutbound_PublishesOutboundEventCommand_WithEnvelopePayload()
         {
             // Arrange
             var expectedSubject = "uniqueSubject";
@@ -427,78 +400,48 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                 expectedType,
                 expectedResource);
 
-            string capturedQueueMessage = null;
+            List<OutboundEventCommand> capturedCommands = [];
 
-            Mock<IEventsQueueClient> queueMock = new();
-            queueMock
-                .Setup(q => q.EnqueueOutbound(It.IsAny<string>()))
-                .Callback<string>(msg => capturedQueueMessage = msg) // assign the captured message
-                .ReturnsAsync(new QueuePostReceipt { Success = true });
+            Mock<IMessageBus> messageBusMock = new();
+            messageBusMock
+                .Setup(m => m.SendAsync(It.IsAny<OutboundEventCommand>(), It.IsAny<DeliveryOptions>()))
+                .Callback<OutboundEventCommand, DeliveryOptions>((command, _) => capturedCommands.Add(command));
+
+            Mock<ISubscriptionRepository> repositoryMock = new();
+            repositoryMock
+                .Setup(r => r.GetSubscriptions(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new List<Subscription>() { GetSubscription() });
 
             Mock<IAuthorization> authorizationMock = new();
-
-            // Mock the multi-consumer authorization method - return authorization success for all consumers
             authorizationMock
                 .Setup(a => a.AuthorizeMultipleConsumersForAltinnAppEvent(
                     It.IsAny<CloudEvent>(),
                     It.IsAny<List<string>>(),
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync((CloudEvent ce, List<string> consumers, CancellationToken ct) =>
-                {
-                    // Return true for all consumers
-                    var results = new Dictionary<string, bool>();
-                    foreach (var consumer in consumers)
-                    {
-                        results[consumer] = true;
-                    }
-
-                    return results;
-                });
+                    consumers.ToDictionary(c => c, _ => true));
 
             var sut = GetOutboundService(
-                queueMock: queueMock.Object,
+                messageBusMock: messageBusMock,
+                repositoryMock: repositoryMock.Object,
                 authorizationMock: authorizationMock.Object);
 
             // Act
             await sut.PostOutbound(cloudEvent, CancellationToken.None);
 
             // Assert
-            queueMock.Verify(r => r.EnqueueOutbound(It.IsAny<string>()), Times.AtLeastOnce());
+            OutboundEventCommand command = Assert.Single(capturedCommands);
+            Assert.NotNull(command.Payload);
 
-            Assert.NotNull(capturedQueueMessage);
+            var envelope = DeserializeToCloudEventEnvelope(command.Payload);
 
-            // Deserialize to RetryableEventWrapper
-            var wrapper = DeserializeToRetryableEventWrapper(capturedQueueMessage);
-
-            // Verify wrapper properties
-            Assert.NotNull(wrapper);
-            Assert.Equal(0, wrapper.DequeueCount);
-            Assert.NotNull(wrapper.Payload);
-
-            // Verify we can deserialize the payload back to CloudEventEnvelope
-            var envelope = DeserializeToCloudEventEnvelope(wrapper.Payload);
-
-            // Verify envelope contents
             Assert.NotNull(envelope);
+            Assert.Equal(cloudEvent.Id, envelope.CloudEvent.Id);
             Assert.Equal(cloudEvent.Type, envelope.CloudEvent.Type);
             Assert.Equal(cloudEvent.Source.ToString(), envelope.CloudEvent.Source.ToString());
             Assert.Equal(cloudEvent.Subject, envelope.CloudEvent.Subject);
-        }
-
-        [Fact]
-        public void DeserializeToRetryableEventWrapper_InvalidJsonAndEmptyString_ReturnNull()
-        {
-            // Arrange
-            string invalidJson = "{\"CorrelationId\":\"test-id\", \"DequeueCount\":0, malformed json}";
-            string emptyString = string.Empty;
-
-            // Act
-            var result = DeserializeToRetryableEventWrapper(invalidJson);
-            var resultEmpty = DeserializeToRetryableEventWrapper(emptyString);
-
-            // Assert
-            Assert.Null(result);
-            Assert.Null(resultEmpty);
+            Assert.Equal("/org/ttd", envelope.Consumer);
+            Assert.Equal(16, envelope.SubscriptionId);
         }
 
         /// <summary>
@@ -683,13 +626,10 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                 .ReturnsAsync((CloudEvent ce, List<string> consumers, CancellationToken ct) =>
                     consumers.ToDictionary(c => c, _ => true));
 
-            var queueMock = new Mock<IEventsQueueClient>();
-            queueMock
-                .Setup(q => q.EnqueueOutbound(It.IsAny<string>()))
-                .ReturnsAsync(new QueuePostReceipt { Success = true });
+            Mock<IMessageBus> messageBusMock = new();
 
             var service = GetOutboundService(
-                queueMock: queueMock.Object,
+                messageBusMock: messageBusMock,
                 repositoryMock: repositoryMock.Object,
                 authorizationMock: authorizationMock.Object,
                 registerServiceMock: registerMock.Object);
@@ -698,7 +638,7 @@ namespace Altinn.Platform.Events.Tests.TestingServices
             await service.PostOutbound(cloudEvent, CancellationToken.None);
 
             // Assert — only the subscription for the original subject is pushed
-            queueMock.Verify(q => q.EnqueueOutbound(It.IsAny<string>()), Times.Exactly(1));
+            messageBusMock.Verify(m => m.SendAsync(It.IsAny<OutboundEventCommand>(), It.IsAny<DeliveryOptions>()), Times.Exactly(1));
         }
 
         /// <summary>
@@ -750,13 +690,10 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                 .ReturnsAsync((CloudEvent ce, List<string> consumers, CancellationToken ct) =>
                     consumers.ToDictionary(c => c, _ => true));
 
-            var queueMock = new Mock<IEventsQueueClient>();
-            queueMock
-                .Setup(q => q.EnqueueOutbound(It.IsAny<string>()))
-                .ReturnsAsync(new QueuePostReceipt { Success = true });
+            Mock<IMessageBus> messageBusMock = new();
 
             var service = GetOutboundService(
-                queueMock: queueMock.Object,
+                messageBusMock: messageBusMock,
                 repositoryMock: repositoryMock.Object,
                 authorizationMock: authorizationMock.Object,
                 registerServiceMock: registerMock.Object);
@@ -766,7 +703,7 @@ namespace Altinn.Platform.Events.Tests.TestingServices
 
             // Assert — original subject subscription + the one main unit subscription with IncludeSubunits = true
             repositoryMock.Verify(r => r.GetSubscriptions(It.IsAny<string>(), mainUnitSubject, It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
-            queueMock.Verify(q => q.EnqueueOutbound(It.IsAny<string>()), Times.Exactly(2));
+            messageBusMock.Verify(m => m.SendAsync(It.IsAny<OutboundEventCommand>(), It.IsAny<DeliveryOptions>()), Times.Exactly(2));
         }
 
         /// <summary>
@@ -816,7 +753,6 @@ namespace Altinn.Platform.Events.Tests.TestingServices
         }
 
         private static IOutboundService GetOutboundService(
-            IEventsQueueClient queueMock = null,
             Mock<IMessageBus> messageBusMock = null,
             Mock<ITraceLogService> traceLogServiceMock = null,
             ISubscriptionRepository repositoryMock = null,
@@ -829,11 +765,6 @@ namespace Altinn.Platform.Events.Tests.TestingServices
             if (logger == null)
             {
                 logger = new Mock<ILogger<OutboundService>>().Object;
-            }
-
-            if (queueMock == null)
-            {
-                queueMock = new EventsQueueClientMock();
             }
 
             if (messageBusMock == null)
@@ -874,7 +805,6 @@ namespace Altinn.Platform.Events.Tests.TestingServices
             }
 
             var service = new OutboundService(
-                queueMock,
                 messageBusMock.Object,
                 traceLogServiceMock.Object,
                 repositoryMock,
@@ -980,19 +910,6 @@ namespace Altinn.Platform.Events.Tests.TestingServices
             return cloudEvent;
         }
 
-        private RetryableEventWrapper DeserializeToRetryableEventWrapper(string item)
-        {
-            try
-            {
-                var eventWrapper = JsonSerializer.Deserialize<RetryableEventWrapper>(item, _serializerOptions);
-                return eventWrapper;
-            }
-            catch (JsonException)
-            {
-                return null;
-            }
-        }
-
         /// <summary>
         /// Scenario: First authorization request for app event - cache is empty
         /// Expected result: Authorization service is called and result is cached
@@ -1025,14 +942,11 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new Dictionary<string, bool> { { consumer, true } });
 
-            Mock<IEventsQueueClient> queueMock = new();
-            queueMock
-                .Setup(q => q.EnqueueOutbound(It.IsAny<string>()))
-                .ReturnsAsync(new QueuePostReceipt { Success = true });
+            Mock<IMessageBus> messageBusMock = new();
 
             var cache = new MemoryCache(new MemoryCacheOptions());
             var sut = GetOutboundService(
-                queueMock: queueMock.Object,
+                messageBusMock: messageBusMock,
                 repositoryMock: repositoryMock.Object,
                 authorizationMock: authMock.Object,
                 memoryCache: cache);
@@ -1078,16 +992,13 @@ namespace Altinn.Platform.Events.Tests.TestingServices
 
             Mock<IAuthorization> authMock = new();
 
-            Mock<IEventsQueueClient> queueMock = new();
-            queueMock
-                .Setup(q => q.EnqueueOutbound(It.IsAny<string>()))
-                .ReturnsAsync(new QueuePostReceipt { Success = true });
+            Mock<IMessageBus> messageBusMock = new();
 
             var cache = new MemoryCache(new MemoryCacheOptions());
             cache.Set(cacheKey, true, TimeSpan.FromMinutes(10));
 
             var sut = GetOutboundService(
-                queueMock: queueMock.Object,
+                messageBusMock: messageBusMock,
                 repositoryMock: repositoryMock.Object,
                 authorizationMock: authMock.Object,
                 memoryCache: cache);
@@ -1131,14 +1042,11 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new Dictionary<string, bool> { { consumer, true } });
 
-            Mock<IEventsQueueClient> queueMock = new();
-            queueMock
-                .Setup(q => q.EnqueueOutbound(It.IsAny<string>()))
-                .ReturnsAsync(new QueuePostReceipt { Success = true });
+            Mock<IMessageBus> messageBusMock = new();
 
             var cache = new MemoryCache(new MemoryCacheOptions());
             var sut = GetOutboundService(
-                queueMock: queueMock.Object,
+                messageBusMock: messageBusMock,
                 repositoryMock: repositoryMock.Object,
                 authorizationMock: authMock.Object,
                 memoryCache: cache);
@@ -1179,16 +1087,13 @@ namespace Altinn.Platform.Events.Tests.TestingServices
 
             Mock<IAuthorization> authMock = new();
 
-            Mock<IEventsQueueClient> queueMock = new();
-            queueMock
-                .Setup(q => q.EnqueueOutbound(It.IsAny<string>()))
-                .ReturnsAsync(new QueuePostReceipt { Success = true });
+            Mock<IMessageBus> messageBusMock = new();
 
             var cache = new MemoryCache(new MemoryCacheOptions());
             cache.Set(cacheKey, true, TimeSpan.FromMinutes(10));
 
             var sut = GetOutboundService(
-                queueMock: queueMock.Object,
+                messageBusMock: messageBusMock,
                 repositoryMock: repositoryMock.Object,
                 authorizationMock: authMock.Object,
                 memoryCache: cache);
@@ -1238,16 +1143,13 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new Dictionary<string, bool> { { uncachedConsumer, true } });
 
-            Mock<IEventsQueueClient> queueMock = new();
-            queueMock
-                .Setup(q => q.EnqueueOutbound(It.IsAny<string>()))
-                .ReturnsAsync(new QueuePostReceipt { Success = true });
+            Mock<IMessageBus> messageBusMock = new();
 
             var cache = new MemoryCache(new MemoryCacheOptions());
             cache.Set(cachedKey, true, TimeSpan.FromMinutes(10));
 
             var sut = GetOutboundService(
-                queueMock: queueMock.Object,
+                messageBusMock: messageBusMock,
                 repositoryMock: repositoryMock.Object,
                 authorizationMock: authMock.Object,
                 memoryCache: cache);
@@ -1263,73 +1165,16 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                     It.IsAny<CancellationToken>()),
                 Times.Once);
 
-            queueMock.Verify(q => q.EnqueueOutbound(It.IsAny<string>()), Times.Exactly(2));
+            messageBusMock.Verify(m => m.SendAsync(It.IsAny<OutboundEventCommand>(), It.IsAny<DeliveryOptions>()), Times.Exactly(2));
         }
 
         /// <summary>
-        /// Scenario: PostOutbound with useAzureServiceBus=true and authorized consumer
-        /// Expected result: IMessageBus.SendAsync is called with OutboundEventCommand
-        /// Success criteria: MessageBus is called once, queue client is never called
-        /// </summary>
-        [Fact]
-        public async Task PostOutbound_WithAzureServiceBus_AuthorizedConsumer_PublishesToMessageBus()
-        {
-            // Arrange
-            CloudEvent cloudEvent = GetCloudEvent(
-                new Uri("https://ttd.apps.altinn.no/ttd/endring-av-navn-v2/instances/1337/123124"),
-                "/party/1337/",
-                "app.instance.process.completed",
-                "urn:altinn:resource:app_ttd_endring-av-navn-v2");
-
-            Mock<IEventsQueueClient> queueMock = new();
-            Mock<IMessageBus> messageBusMock = new();
-
-            Mock<IAuthorization> authorizationMock = new();
-            authorizationMock
-                .Setup(a => a.AuthorizeMultipleConsumersForAltinnAppEvent(
-                    It.IsAny<CloudEvent>(),
-                    It.IsAny<List<string>>(),
-                    It.IsAny<CancellationToken>()))
-                .ReturnsAsync((CloudEvent ce, List<string> consumers, CancellationToken ct) =>
-                {
-                    var results = new Dictionary<string, bool>();
-                    foreach (var consumer in consumers)
-                    {
-                        results[consumer] = true;
-                    }
-
-                    return results;
-                });
-
-            var service = GetOutboundService(
-                queueMock: queueMock.Object,
-                messageBusMock: messageBusMock,
-                authorizationMock: authorizationMock.Object);
-
-            // Act
-            await service.PostOutbound(cloudEvent, CancellationToken.None, useAzureServiceBus: true);
-
-            // Assert
-            messageBusMock.Verify(
-                m => m.SendAsync(
-                    It.IsAny<OutboundEventCommand>(),
-                    null),
-                Times.AtLeastOnce,
-                "MessageBus should be called to publish OutboundEventCommand");
-
-            queueMock.Verify(
-                q => q.EnqueueOutbound(It.IsAny<string>()),
-                Times.Never,
-                "Queue client should not be called when using Azure Service Bus");
-        }
-
-        /// <summary>
-        /// Scenario: PostOutbound with useAzureServiceBus=true but consumer is not authorized
+        /// Scenario: PostOutbound where the consumer is not authorized
         /// Expected result: IMessageBus.SendAsync is never called
-        /// Success criteria: MessageBus and queue client are never called
+        /// Success criteria: MessageBus is never called
         /// </summary>
         [Fact]
-        public async Task PostOutbound_WithAzureServiceBus_UnauthorizedConsumer_DoesNotPublish()
+        public async Task PostOutbound_UnauthorizedConsumer_DoesNotPublish()
         {
             // Arrange
             CloudEvent cloudEvent = GetCloudEvent(
@@ -1338,7 +1183,6 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                 "app.instance.process.completed",
                 "urn:altinn:resource:app_ttd_endring-av-navn-v2");
 
-            Mock<IEventsQueueClient> queueMock = new();
             Mock<IMessageBus> messageBusMock = new();
 
             Mock<IAuthorization> authorizationMock = new();
@@ -1359,12 +1203,11 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                 });
 
             var service = GetOutboundService(
-                queueMock: queueMock.Object,
                 messageBusMock: messageBusMock,
                 authorizationMock: authorizationMock.Object);
 
             // Act
-            await service.PostOutbound(cloudEvent, CancellationToken.None, useAzureServiceBus: true);
+            await service.PostOutbound(cloudEvent, CancellationToken.None);
 
             // Assert
             messageBusMock.Verify(
@@ -1373,20 +1216,15 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                     It.IsAny<DeliveryOptions>()),
                 Times.Never,
                 "MessageBus should not be called for unauthorized consumers");
-
-            queueMock.Verify(
-                q => q.EnqueueOutbound(It.IsAny<string>()),
-                Times.Never,
-                "Queue client should not be called for unauthorized consumers");
         }
 
         /// <summary>
-        /// Scenario: PostOutbound with useAzureServiceBus=true and multiple subscriptions with mixed authorization
+        /// Scenario: PostOutbound with multiple subscriptions with mixed authorization
         /// Expected result: IMessageBus.SendAsync is called only for authorized consumers
         /// Success criteria: MessageBus called correct number of times based on authorization results
         /// </summary>
         [Fact]
-        public async Task PostOutbound_WithAzureServiceBus_MixedAuthorization_PublishesOnlyAuthorized()
+        public async Task PostOutbound_MixedAuthorization_PublishesOnlyAuthorized()
         {
             // Arrange
             CloudEvent cloudEvent = GetCloudEvent(
@@ -1395,7 +1233,6 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                 "app.instance.process.completed",
                 "urn:altinn:resource:app_ttd_endring-av-navn-v2");
 
-            Mock<IEventsQueueClient> queueMock = new();
             Mock<IMessageBus> messageBusMock = new();
 
             Mock<IAuthorization> authorizationMock = new();
@@ -1417,12 +1254,11 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                 });
 
             var service = GetOutboundService(
-                queueMock: queueMock.Object,
                 messageBusMock: messageBusMock,
                 authorizationMock: authorizationMock.Object);
 
             // Act
-            await service.PostOutbound(cloudEvent, CancellationToken.None, useAzureServiceBus: true);
+            await service.PostOutbound(cloudEvent, CancellationToken.None);
 
             // Assert
             messageBusMock.Verify(
@@ -1431,80 +1267,15 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                     It.IsAny<DeliveryOptions>()),
                 Times.Exactly(2),
                 "MessageBus should be called 2 times - for authorized subscriptions (1 for /org/ttd, 1 for /user/1337), 0 for /org/nav");
-
-            queueMock.Verify(
-                q => q.EnqueueOutbound(It.IsAny<string>()),
-                Times.Never,
-                "Queue client should not be called when using Azure Service Bus");
         }
 
         /// <summary>
-        /// Scenario: PostOutbound with useAzureServiceBus=false (default)
-        /// Expected result: Queue client is used, MessageBus is not called
-        /// Success criteria: QueueClient called, MessageBus never called
-        /// </summary>
-        [Fact]
-        public async Task PostOutbound_WithoutAzureServiceBus_UsesQueueClient()
-        {
-            // Arrange
-            CloudEvent cloudEvent = GetCloudEvent(
-                new Uri("https://ttd.apps.altinn.no/ttd/endring-av-navn-v2/instances/1337/123124"),
-                "/party/1337/",
-                "app.instance.process.completed",
-                "urn:altinn:resource:app_ttd_endring-av-navn-v2");
-
-            Mock<IEventsQueueClient> queueMock = new();
-            queueMock.Setup(q => q.EnqueueOutbound(It.IsAny<string>()))
-                .ReturnsAsync(new QueuePostReceipt { Success = true });
-
-            Mock<IMessageBus> messageBusMock = new();
-
-            Mock<IAuthorization> authorizationMock = new();
-            authorizationMock
-                .Setup(a => a.AuthorizeMultipleConsumersForAltinnAppEvent(
-                    It.IsAny<CloudEvent>(),
-                    It.IsAny<List<string>>(),
-                    It.IsAny<CancellationToken>()))
-                .ReturnsAsync((CloudEvent ce, List<string> consumers, CancellationToken ct) =>
-                {
-                    var results = new Dictionary<string, bool>();
-                    foreach (var consumer in consumers)
-                    {
-                        results[consumer] = true;
-                    }
-
-                    return results;
-                });
-
-            var service = GetOutboundService(
-                queueMock: queueMock.Object,
-                messageBusMock: messageBusMock,
-                authorizationMock: authorizationMock.Object);
-
-            // Act
-            await service.PostOutbound(cloudEvent, CancellationToken.None, useAzureServiceBus: false);
-
-            // Assert
-            queueMock.Verify(
-                q => q.EnqueueOutbound(It.IsAny<string>()),
-                Times.AtLeastOnce,
-                "Queue client should be called when not using Azure Service Bus");
-
-            messageBusMock.Verify(
-                m => m.SendAsync(
-                    It.IsAny<OutboundEventCommand>(),
-                    It.IsAny<DeliveryOptions>()),
-                Times.Never,
-                "MessageBus should not be called when using queue client");
-        }
-
-        /// <summary>
-        /// Scenario: PostOutbound with useAzureServiceBus=true and generic event (no subject)
+        /// Scenario: PostOutbound with generic event (no subject)
         /// Expected result: IMessageBus.SendAsync is called for authorized consumers
         /// Success criteria: MessageBus called for generic event authorization
         /// </summary>
         [Fact]
-        public async Task PostOutbound_WithAzureServiceBus_GenericEvent_PublishesToMessageBus()
+        public async Task PostOutbound_GenericEvent_PublishesToMessageBus()
         {
             // Arrange
             CloudEvent cloudEvent = GetCloudEvent(
@@ -1513,7 +1284,6 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                 "generic.event.type",
                 "urn:altinn:resource:test-source");
 
-            Mock<IEventsQueueClient> queueMock = new();
             Mock<IMessageBus> messageBusMock = new();
 
             Mock<IAuthorization> authorizationMock = new();
@@ -1534,12 +1304,11 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                 });
 
             var service = GetOutboundService(
-                queueMock: queueMock.Object,
                 messageBusMock: messageBusMock,
                 authorizationMock: authorizationMock.Object);
 
             // Act
-            await service.PostOutbound(cloudEvent, CancellationToken.None, useAzureServiceBus: true);
+            await service.PostOutbound(cloudEvent, CancellationToken.None);
 
             // Assert
             messageBusMock.Verify(
@@ -1548,11 +1317,6 @@ namespace Altinn.Platform.Events.Tests.TestingServices
                     It.IsAny<DeliveryOptions>()),
                 Times.Once,
                 "MessageBus should be called for authorized generic event");
-
-            queueMock.Verify(
-                q => q.EnqueueOutbound(It.IsAny<string>()),
-                Times.Never,
-                "Queue client should not be called when using Azure Service Bus");
         }
     }
 }
