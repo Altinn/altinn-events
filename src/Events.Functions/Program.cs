@@ -39,6 +39,7 @@ builder.Services.Configure<PlatformSettings>(builder.Configuration.GetSection("P
 builder.Services.Configure<KeyVaultSettings>(builder.Configuration.GetSection("KeyVault"));
 builder.Services.Configure<CertificateResolverSettings>(builder.Configuration.GetSection("CertificateResolver"));
 builder.Services.Configure<EventsOutboundSettings>(builder.Configuration.GetSection("EventsOutboundSettings"));
+builder.Services.Configure<SubscriptionProbeSettings>(builder.Configuration.GetSection("SubscriptionProbe"));
 
 builder.Services.AddSingleton<IAccessTokenGenerator, AccessTokenGenerator>();
 
