@@ -23,8 +23,7 @@ if (!string.IsNullOrEmpty(keyVaultUri))
     builder.Configuration.AddAzureKeyVault(new Uri(keyVaultUri), new DefaultAzureCredential());
 }
 
-// The worker has its own sampling, separate from host.json. Disable the default and re-add it without
-// Trace and Exception so warnings (e.g. failed probes) are never sampled away.
+// Disable the default and re-add it without Trace and Exception
 builder.Services.AddApplicationInsightsTelemetryWorkerService(options => options.EnableAdaptiveSampling = false);
 builder.Services.ConfigureFunctionsApplicationInsights();
 builder.Services.Configure<TelemetryConfiguration>(config =>
