@@ -20,7 +20,7 @@ public interface ICloudEventRepository
     /// <param name="idempotencyKey">The idempotency key for the request</param>
     /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
     /// <returns>true if the cloud event was created successfully, otherwise false</returns>
-    Task<bool> CreateEvent(CloudEvent cloudEvent,Guid? idempotencyKey, CancellationToken cancellationToken);
+    Task<bool> CreateEvent(CloudEvent cloudEvent, Guid? idempotencyKey, CancellationToken cancellationToken);
 
     /// <summary>
     /// Calls a function to retrieve app cloud events based on query params
