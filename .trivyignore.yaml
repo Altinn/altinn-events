@@ -1,4 +1,8 @@
 vulnerabilities:
   - id: CVE-2026-140044 # busybox/busybox-binsh/ssl_client
     statement: Not exploitable - the vulnerability is in the BusyBox httpd OpenRC service (busybox-extras-openrc), which is not installed in the image, and the application does not run BusyBox httpd
-    expired_at: 2026-12-18 # revisit on Friday
+    expired_at: 2026-12-24 # revisit on Thursday
+
+  - id: CVE-2026-38754 # busybox/busybox-binsh (ash ifsbreakup)
+    statement: Not exploitable - the application never starts a shell, so no attacker-controlled input reaches ash. ash runs only for fixed commands at image build time and in Kubernetes probes and hooks, and is not setuid, so it gives no privilege escalation
+    expired_at: 2026-12-24 # revisit on Thursday
