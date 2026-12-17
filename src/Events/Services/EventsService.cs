@@ -4,7 +4,6 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Altinn.Platform.Events.Clients.Interfaces;
-using Altinn.Platform.Events.Extensions;
 using Altinn.Platform.Events.Repository;
 using Altinn.Platform.Events.Services.Interfaces;
 using Altinn.Platform.Events.Wolverine.Publishers;
@@ -55,7 +54,7 @@ namespace Altinn.Platform.Events.Services
 
             try
             {
-                var result = await _repository.CreateEvent(cloudEvent.Serialize(), idempotencyKey, cancellationToken);
+                var result = await _repository.CreateEvent(cloudEvent, idempotencyKey, cancellationToken);
 
                 if (!result)
                 {

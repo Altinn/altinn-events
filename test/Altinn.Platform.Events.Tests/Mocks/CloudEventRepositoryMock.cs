@@ -25,7 +25,7 @@ public class CloudEventRepositoryMock : ICloudEventRepository
     }
 
     /// <inheritdoc/>
-    public Task<bool> CreateEvent(string cloudEvent, Guid? idempotencyKey, CancellationToken cancellationToken = default)
+    public Task<bool> CreateEvent(CloudEvent cloudEvent, Guid? idempotencyKey, CancellationToken cancellationToken = default)
     {
         return Task.FromResult(true);
     }

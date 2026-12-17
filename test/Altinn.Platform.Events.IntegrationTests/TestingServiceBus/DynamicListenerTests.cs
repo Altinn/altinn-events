@@ -12,6 +12,7 @@ using Altinn.Platform.Events.IntegrationTests.Utils;
 using Altinn.Platform.Events.Repository;
 using Altinn.Platform.Events.Wolverine.Commands;
 using Azure.Messaging.ServiceBus;
+using CloudNative.CloudEvents;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Moq;
@@ -132,7 +133,7 @@ public class DynamicListenerTests(IntegrationTestContainersFixture fixture)
         var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         CancellationToken testCancellation = TestContext.Current.CancellationToken;
         var repository = new Mock<ICloudEventRepository>();
-        repository.Setup(x => x.CreateEvent(It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+        repository.Setup(x => x.CreateEvent(It.IsAny<CloudEvent>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .Returns(async () =>
             {
                 started.TrySetResult();
@@ -160,7 +161,7 @@ public class DynamicListenerTests(IntegrationTestContainersFixture fixture)
 
             finish.TrySetResult();
             await pause.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
-            repository.Verify(x => x.CreateEvent(It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Once);
+            repository.Verify(x => x.CreateEvent(It.IsAny<CloudEvent>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Once);
         }
         finally
         {

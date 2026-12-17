@@ -1,7 +1,6 @@
 #nullable enable
 using System.Threading.Tasks;
 
-using Altinn.Platform.Events.Extensions;
 using Altinn.Platform.Events.IntegrationTests.Data;
 using Altinn.Platform.Events.IntegrationTests.Infrastructure;
 using Altinn.Platform.Events.IntegrationTests.Utils;
@@ -33,8 +32,8 @@ public class MetricsRepositoryTests(IntegrationTestContainersFixture fixture)
 
             var registeredEvent = CloudEventTestData.CreateTestCloudEvent();
             var exhaustedEvent = CloudEventTestData.CreateTestCloudEvent();
-            await cloudEventRepository.CreateEvent(registeredEvent.Serialize(), null, TestContext.Current.CancellationToken);
-            await cloudEventRepository.CreateEvent(exhaustedEvent.Serialize(), null, TestContext.Current.CancellationToken);
+            await cloudEventRepository.CreateEvent(registeredEvent, null, TestContext.Current.CancellationToken);
+            await cloudEventRepository.CreateEvent(exhaustedEvent, null, TestContext.Current.CancellationToken);
             await PostgresTestUtils.SetEventStatusAsync(_fixture.PostgresConnectionString, exhaustedEvent.Id!, (int)EventStatus.RetryExhausted);
 
             var after = await metricsRepository.GetBacklogMetrics(TestContext.Current.CancellationToken);
