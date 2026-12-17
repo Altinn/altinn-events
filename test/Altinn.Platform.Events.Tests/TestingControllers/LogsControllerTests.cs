@@ -27,9 +27,6 @@ using Xunit;
 
 namespace Altinn.Platform.Events.Tests.TestingControllers;
 
-/// <summary>
-/// Reperesents a collection of integration tests.
-/// </summary>
 public partial class IntegrationTests
 {
     /// <summary>

@@ -21,7 +21,7 @@ namespace Altinn.Platform.Events.Tests.Mocks
         /// <summary>
         /// Returns null regardless of input.
         /// </summary>
-        public Task<Subscription> FindSubscription(Subscription eventsSubscription, CancellationToken ct)
+        public Task<Subscription> FindSubscription(Subscription eventsSubscription, CancellationToken cancellationToken)
         {
             return Task.FromResult((Subscription)null);
         }
@@ -73,7 +73,7 @@ namespace Altinn.Platform.Events.Tests.Mocks
             return Task.CompletedTask;
         }
 
-        public Task<IReadOnlyList<Subscription>> GetSubscriptions(string resource, string subject, string type, CancellationToken ct)
+        public Task<IReadOnlyList<Subscription>> GetSubscriptions(string resource, string subject, string eventType, CancellationToken cancellationToken)
         {
             List<Subscription> subscriptions = new();
 
@@ -91,7 +91,7 @@ namespace Altinn.Platform.Events.Tests.Mocks
 
             subscriptions = subscriptionEntries
                 .Where(s => s.ResourceFilter == resource
-                    && (string.IsNullOrEmpty(s.TypeFilter) || s.TypeFilter.Equals(type))
+                    && (string.IsNullOrEmpty(s.TypeFilter) || s.TypeFilter.Equals(eventType))
                     && (string.IsNullOrEmpty(s.SubjectFilter) || s.SubjectFilter.Equals(subject)))
                 .Select(s =>
                     new Subscription

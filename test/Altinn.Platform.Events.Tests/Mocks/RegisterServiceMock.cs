@@ -81,7 +81,7 @@ public class RegisterServiceMock : IRegisterService
         throw new NotImplementedException();
     }
 
-    public Task<OrganizationRecord> GetMainUnit(string orgNumber, CancellationToken cancellationToken)
+    public Task<OrganizationRecord> GetMainUnit(string organizationUrnValue, CancellationToken cancellationToken)
     {
         throw new NotImplementedException();
     }

@@ -42,10 +42,7 @@ using PartyUrn = Altinn.Register.Contracts.PartyUrn;
 
 namespace Altinn.Platform.Events.Tests.TestingControllers
 {
-    /// <summary>
-    /// Represents a collection of integration tests.
-    /// </summary>
-    public partial class IntegrationTests
+        public partial class IntegrationTests
     {
         public class EventsControllerTests : IClassFixture<WebApplicationFactory<EventsController>>
         {
