@@ -1,0 +1,51 @@
+info:
+  name: subscribe org with subunits
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{PlatformHostUrl}}/events/api/v1/subscriptions"
+  body:
+    type: json
+    data: |-
+      {
+        "resourceFilter": "urn:altinn:resource:ttd-altinn-events-automated-tests",
+        "subjectFilter": "urn:altinn:organization:identifier-no:314249879",
+        "includeSubunits": true,
+        "endpoint": "{{WebhookReceiverUrl}}/{{E2EPathSubunits}}"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        // New paths for each run, so the receiver's deliveries start empty. The first segment, bruno, is the group in the
+        // receiver's metrics.
+        const run = "bruno/e2e-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+        bru.setVar("E2EPathSubunits", run + "/subunits");
+        bru.setVar("E2EPathApp", run + "/app");
+        bru.setVar("E2EPathPerson", run + "/person");
+        bru.setVar("E2EPathDeleted", run + "/deleted");
+
+        // An organisation number no other run uses, for the subscription that is deleted, and the event that is searched for.
+        bru.setVar("E2EOrganization", String(900000000 + Math.floor(Math.random() * 99999999)));
+
+        await bru.runRequest("Token generator/subscribe (ttd)");
+    - type: after-response
+      code: |-
+        bru.setVar("E2ESubscriptionSubunits", res.getBody().id);
+    - type: tests
+      code: |-
+        test("the subscription is created", () => {
+          expect(res.getStatus()).to.equal(201);
+          expect(res.getBody().endPoint).to.equal(bru.getEnvVar("WebhookReceiverUrl") + "/" + bru.getVar("E2EPathSubunits"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

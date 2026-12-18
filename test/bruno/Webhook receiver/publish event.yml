@@ -1,0 +1,57 @@
+info:
+  name: publish event
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{PlatformHostUrl}}/events/api/v1/events"
+  headers:
+    - name: Content-Type
+      value: application/cloudevents+json
+  body:
+    type: json
+    data: |-
+      {
+        "specversion": "1.0",
+        "id": "{{$randomUUID}}",
+        "time": "{{$isoTimestamp}}",
+        "type": "automated.test.created",
+        "source": "https://example.com/bruno/webhook-receiver",
+        "resource": "urn:altinn:resource:ttd-altinn-events-automated-tests",
+        "subject": "urn:altinn:organization:identifier-no:311443755"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        // Wait until the receiver has answered the validation event, so the subscription is validated, and then until the API's
+        // subscription cache (5 seconds in the app host) has expired, so the event is matched to the new subscription.
+        let validated = false;
+        for (let i = 0; i < 30 && !validated; i++) {
+          const deliveries = await bru.runRequest("Webhook receiver/deliveries");
+          validated = deliveries.data.deliveries.some(d => d.outcome === "validation");
+          if (!validated) {
+            await bru.sleep(1000);
+          }
+        }
+        if (!validated) {
+          throw new Error("The receiver got no validation event for " + bru.getVar("WebhookPath"));
+        }
+        await bru.sleep(6000);
+
+        await bru.runRequest("Token generator/publish (ttd)");
+    - type: tests
+      code: |-
+        test("the event is accepted", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

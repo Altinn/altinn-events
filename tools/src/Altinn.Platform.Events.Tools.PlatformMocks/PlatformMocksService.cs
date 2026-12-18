@@ -36,7 +36,7 @@ internal sealed class PlatformMocksService(IOptions<PlatformMocksSettings> optio
     {
         Start(_settings.Register, new RegisterMock(_settings.Register));
         Start(_settings.Authorization, new AuthorizationMock(_settings.Authorization));
-        Start(_settings.Webhooks, new WebhooksMock(_settings.Webhooks.SlowSeconds), _settings.Webhooks);
+        Start(_settings.Webhooks, new WebhooksMock(_settings.Webhooks, logger), _settings.Webhooks);
 
         if (_servers.Count == 0)
         {

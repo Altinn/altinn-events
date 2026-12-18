@@ -1,0 +1,27 @@
+info:
+  name: clean up subunits
+  type: http
+  seq: 15
+
+http:
+  method: DELETE
+  url: "{{PlatformHostUrl}}/events/api/v1/subscriptions/{{E2ESubscriptionSubunits}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        await bru.runRequest("Token generator/subscribe (ttd)");
+    - type: tests
+      code: |-
+        test("the subunits subscription is deleted", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
