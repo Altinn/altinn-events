@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
-using Altinn.Platform.Events.Extensions;
 using Altinn.Platform.Events.IntegrationTests.Data;
 using Altinn.Platform.Events.IntegrationTests.Infrastructure;
 using Altinn.Platform.Events.IntegrationTests.Utils;
@@ -31,7 +30,7 @@ public class CloudEventRepositoryTests(IntegrationTestContainersFixture fixture)
             var unitOfWorkRepository = scope.ServiceProvider.GetRequiredService<IUnitOfWorkRepository>();
 
             var cloudEvent = CloudEventTestData.CreateTestCloudEvent();
-            await repo.CreateEvent(cloudEvent.Serialize(), null, TestContext.Current.CancellationToken); // register the event first
+            await repo.CreateEvent(cloudEvent, null, TestContext.Current.CancellationToken); // register the event first
 
             UnitOfWork unitOfWork = await unitOfWorkRepository.StartUnitOfWork();
             ClaimedEvent? claimed = null;
@@ -68,7 +67,7 @@ public class CloudEventRepositoryTests(IntegrationTestContainersFixture fixture)
             var settings = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<Configuration.EventsProcessingSettings>>().Value;
 
             var cloudEvent = CloudEventTestData.CreateTestCloudEvent();
-            await repo.CreateEvent(cloudEvent.Serialize(), null, TestContext.Current.CancellationToken);
+            await repo.CreateEvent(cloudEvent, null, TestContext.Current.CancellationToken);
 
             UnitOfWork unitOfWork = await unitOfWorkRepository.StartUnitOfWork();
             ClaimedEvent? claimed;
@@ -136,7 +135,7 @@ public class CloudEventRepositoryTests(IntegrationTestContainersFixture fixture)
                     var cloudEvent = CloudEventTestData.CreateTestCloudEvent();
                     Assert.NotNull(cloudEvent.Id);
                     expectedIds.Add(cloudEvent.Id);
-                    await seedRepo.CreateEvent(cloudEvent.Serialize(), null, TestContext.Current.CancellationToken);
+                    await seedRepo.CreateEvent(cloudEvent, null, TestContext.Current.CancellationToken);
                 }
             }
 

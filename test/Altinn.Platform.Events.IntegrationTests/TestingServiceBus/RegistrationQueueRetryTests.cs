@@ -69,8 +69,8 @@ public class RegistrationQueueRetryTests(IntegrationTestContainersFixture fixtur
         // Arrange - Create mock repository that simulates database timeouts
         int attemptCount = 0;
         var mockRepository = new Mock<ICloudEventRepository>();
-        mockRepository.Setup(r => r.CreateEvent(It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
-            .Callback<string, Guid?, CancellationToken>((_, _, _) => Interlocked.Increment(ref attemptCount))
+        mockRepository.Setup(r => r.CreateEvent(It.IsAny<CloudEvent>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .Callback<CloudEvent, Guid?, CancellationToken>((_, _, _) => Interlocked.Increment(ref attemptCount))
             .ThrowsAsync(new TaskCanceledException("Simulated database timeout"));
 
         var factory = new IntegrationTestWebApplicationFactory(_fixture)

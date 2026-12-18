@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 using Altinn.Platform.Events.Clients.Interfaces;
 using Altinn.Platform.Events.Exceptions;
-using Altinn.Platform.Events.Models;
+using Altinn.Platform.Events.Extensions;
 using Altinn.Platform.Events.Repository;
 using Altinn.Platform.Events.Services;
 using Altinn.Platform.Events.Services.Interfaces;
@@ -502,7 +502,7 @@ namespace Altinn.Platform.Events.Tests.TestingServices
         {
             // Arrange
             Mock<ICloudEventRepository> repositoryMock = new();
-            repositoryMock.Setup(r => r.CreateEvent(It.IsAny<string>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken)).ReturnsAsync(true);
+            repositoryMock.Setup(r => r.CreateEvent(It.IsAny<CloudEvent>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken)).ReturnsAsync(true);
 
             EventsService eventsService = GetEventsService(repositoryMock: repositoryMock.Object);
 
@@ -511,7 +511,7 @@ namespace Altinn.Platform.Events.Tests.TestingServices
             
             // Assert
             Assert.True(actual);
-            repositoryMock.Verify(r => r.CreateEvent(It.IsAny<string>(), It.Is<Guid?>(id => !id.HasValue), TestContext.Current.CancellationToken), Times.Once);
+            repositoryMock.Verify(r => r.CreateEvent(It.IsAny<CloudEvent>(), It.Is<Guid?>(id => !id.HasValue), TestContext.Current.CancellationToken), Times.Once);
         }
 
         /// <summary>
@@ -527,7 +527,7 @@ namespace Altinn.Platform.Events.Tests.TestingServices
         {
             // Arrange
             Mock<ICloudEventRepository> repoMock = new Mock<ICloudEventRepository>();
-            repoMock.Setup(q => q.CreateEvent(It.IsAny<string>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken))
+            repoMock.Setup(q => q.CreateEvent(It.IsAny<CloudEvent>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken))
                 .ThrowsAsync(new Exception("// EventsService // Save // Failed to save eventId"));
 
             Mock<ILogger<EventsService>> logger = new Mock<ILogger<EventsService>>();
@@ -552,7 +552,7 @@ namespace Altinn.Platform.Events.Tests.TestingServices
         {
             // Arrange
             Mock<ICloudEventRepository> repositoryMock = new();
-            repositoryMock.Setup(r => r.CreateEvent(It.IsAny<string>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken)).Returns(Task.FromResult(true));
+            repositoryMock.Setup(r => r.CreateEvent(It.IsAny<CloudEvent>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken)).Returns(Task.FromResult(true));
 
             EventsService eventsService = GetEventsService(repositoryMock: repositoryMock.Object);
 
@@ -560,7 +560,7 @@ namespace Altinn.Platform.Events.Tests.TestingServices
             await eventsService.Save(GetCloudEvent(), null, TestContext.Current.CancellationToken);
 
             // Assert
-            repositoryMock.Verify(r => r.CreateEvent(It.IsAny<string>(), It.Is<Guid?>(id => !id.HasValue), TestContext.Current.CancellationToken), Times.Once);
+            repositoryMock.Verify(r => r.CreateEvent(It.IsAny<CloudEvent>(), It.Is<Guid?>(id => !id.HasValue), TestContext.Current.CancellationToken), Times.Once);
         }
 
         /// <summary>
@@ -577,8 +577,8 @@ namespace Altinn.Platform.Events.Tests.TestingServices
             // Arrange
             Mock<ICloudEventRepository> repositoryMock = new();
             string capturedEvent = null;
-            repositoryMock.Setup(r => r.CreateEvent(It.IsAny<string>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken))
-                .Callback<string, Guid?, CancellationToken>((e, s, c) => capturedEvent = e)
+            repositoryMock.Setup(r => r.CreateEvent(It.IsAny<CloudEvent>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken))
+                .Callback<CloudEvent, Guid?, CancellationToken>((e, s, c) => capturedEvent = e.Serialize())
                 .Returns(Task.FromResult(true));
 
             EventsService eventsService = GetEventsService(repositoryMock: repositoryMock.Object);
@@ -599,7 +599,7 @@ namespace Altinn.Platform.Events.Tests.TestingServices
             // Assert
             Assert.NotNull(capturedEvent);
             Assert.Contains("urn:altinn:resource:app_ttd_apps-test", capturedEvent);
-            repositoryMock.Verify(r => r.CreateEvent(It.IsAny<string>(), It.Is<Guid?>(id => !id.HasValue), TestContext.Current.CancellationToken), Times.Once);
+            repositoryMock.Verify(r => r.CreateEvent(It.IsAny<CloudEvent>(), It.Is<Guid?>(id => !id.HasValue), TestContext.Current.CancellationToken), Times.Once);
         }
 
         /// <summary>
@@ -616,8 +616,8 @@ namespace Altinn.Platform.Events.Tests.TestingServices
             // Arrange
             Mock<ICloudEventRepository> repositoryMock = new();
             string capturedEvent = null;
-            repositoryMock.Setup(r => r.CreateEvent(It.IsAny<string>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken))
-                .Callback<string, Guid?, CancellationToken>((e, s, c) => capturedEvent = e)
+            repositoryMock.Setup(r => r.CreateEvent(It.IsAny<CloudEvent>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken))
+                .Callback<CloudEvent, Guid?, CancellationToken>((e, s, c) => capturedEvent = e.Serialize())
                 .Returns(Task.FromResult(true));
 
             EventsService eventsService = GetEventsService(repositoryMock: repositoryMock.Object);
@@ -638,7 +638,7 @@ namespace Altinn.Platform.Events.Tests.TestingServices
             // Assert
             Assert.NotNull(capturedEvent);
             Assert.Contains("urn:altinn:resource:some-other-resource", capturedEvent);
-            repositoryMock.Verify(r => r.CreateEvent(It.IsAny<string>(), It.Is<Guid?>(id => !id.HasValue), TestContext.Current.CancellationToken), Times.Once);
+            repositoryMock.Verify(r => r.CreateEvent(It.IsAny<CloudEvent>(), It.Is<Guid?>(id => !id.HasValue), TestContext.Current.CancellationToken), Times.Once);
         }
 
         /// <summary>
@@ -654,7 +654,7 @@ namespace Altinn.Platform.Events.Tests.TestingServices
         {
             // Arrange
             Mock<ICloudEventRepository> repositoryMock = new();
-            repositoryMock.Setup(r => r.CreateEvent(It.IsAny<string>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken))
+            repositoryMock.Setup(r => r.CreateEvent(It.IsAny<CloudEvent>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken))
                 .ThrowsAsync(new Exception("Database error"));
 
             Mock<ILogger<EventsService>> logger = new();
@@ -667,7 +667,7 @@ namespace Altinn.Platform.Events.Tests.TestingServices
             await Assert.ThrowsAsync<InvalidOperationException>(
                 () => eventsService.Save(GetCloudEvent(), null, TestContext.Current.CancellationToken));
 
-            repositoryMock.Verify(r => r.CreateEvent(It.IsAny<string>(), It.Is<Guid?>(id => !id.HasValue), TestContext.Current.CancellationToken), Times.Once);
+            repositoryMock.Verify(r => r.CreateEvent(It.IsAny<CloudEvent>(), It.Is<Guid?>(id => !id.HasValue), TestContext.Current.CancellationToken), Times.Once);
             logger.Verify(
                 x => x.Log(
                     LogLevel.Error,
@@ -845,8 +845,8 @@ namespace Altinn.Platform.Events.Tests.TestingServices
             // Arrange
             Mock<ICloudEventRepository> repositoryMock = new();
             string capturedEvent = null;
-            repositoryMock.Setup(r => r.CreateEvent(It.IsAny<string>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken))
-                .Callback<string, Guid?, CancellationToken>((e, s, c) => capturedEvent = e)
+            repositoryMock.Setup(r => r.CreateEvent(It.IsAny<CloudEvent>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken))
+                .Callback<CloudEvent, Guid?, CancellationToken>((e, s, c) => capturedEvent = e.Serialize())
                 .Returns(Task.FromResult(true));
 
             EventsService eventsService = GetEventsService(repositoryMock: repositoryMock.Object);
@@ -902,8 +902,8 @@ namespace Altinn.Platform.Events.Tests.TestingServices
             // Arrange
             Mock<ICloudEventRepository> repositoryMock = new();
             string capturedEvent = null;
-            repositoryMock.Setup(r => r.CreateEvent(It.IsAny<string>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken))
-                .Callback<string, Guid?, CancellationToken>((e, s, c) => capturedEvent = e)
+            repositoryMock.Setup(r => r.CreateEvent(It.IsAny<CloudEvent>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken))
+                .Callback<CloudEvent, Guid?, CancellationToken>((e, s, c) => capturedEvent = e.Serialize())
                 .Returns(Task.FromResult(true));
 
             EventsService eventsService = GetEventsService(repositoryMock: repositoryMock.Object);
@@ -939,7 +939,7 @@ namespace Altinn.Platform.Events.Tests.TestingServices
         {
             // Arrange
             Mock<ICloudEventRepository> repositoryMock = new();
-            repositoryMock.Setup(r => r.CreateEvent(It.IsAny<string>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken))
+            repositoryMock.Setup(r => r.CreateEvent(It.IsAny<CloudEvent>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken))
                 .ReturnsAsync(true);
 
             Mock<ITraceLogService> traceLogServiceMock = new();
@@ -972,7 +972,7 @@ namespace Altinn.Platform.Events.Tests.TestingServices
         {
             // Arrange
             Mock<ICloudEventRepository> repositoryMock = new();
-            repositoryMock.Setup(r => r.CreateEvent(It.IsAny<string>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken))
+            repositoryMock.Setup(r => r.CreateEvent(It.IsAny<CloudEvent>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken))
                 .ReturnsAsync(false);
 
             Mock<ITraceLogService> traceLogServiceMock = new();
@@ -1008,7 +1008,7 @@ namespace Altinn.Platform.Events.Tests.TestingServices
         {
             // Arrange
             Mock<ICloudEventRepository> repositoryMock = new();
-            repositoryMock.Setup(r => r.CreateEvent(It.IsAny<string>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken))
+            repositoryMock.Setup(r => r.CreateEvent(It.IsAny<CloudEvent>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken))
                 .ReturnsAsync(true);
 
             EventsService eventsService = GetEventsService(repositoryMock: repositoryMock.Object);
@@ -1020,7 +1020,7 @@ namespace Altinn.Platform.Events.Tests.TestingServices
 
             // Assert
             Assert.True(result);
-            repositoryMock.Verify(r => r.CreateEvent(It.IsAny<string>(), idempotencyKey, TestContext.Current.CancellationToken), Times.Once);
+            repositoryMock.Verify(r => r.CreateEvent(It.IsAny<CloudEvent>(), idempotencyKey, TestContext.Current.CancellationToken), Times.Once);
         }
 
         /// <summary>
@@ -1036,7 +1036,7 @@ namespace Altinn.Platform.Events.Tests.TestingServices
         {
             // Arrange
             Mock<ICloudEventRepository> repositoryMock = new();
-            repositoryMock.Setup(r => r.CreateEvent(It.IsAny<string>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken))
+            repositoryMock.Setup(r => r.CreateEvent(It.IsAny<CloudEvent>(), It.IsAny<Guid?>(), TestContext.Current.CancellationToken))
                 .ThrowsAsync(new Exception("db failure"));
 
             Mock<ILogger<EventsService>> logger = new();

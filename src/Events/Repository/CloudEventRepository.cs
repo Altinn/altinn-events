@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Altinn.Platform.Events.Configuration;
+using Altinn.Platform.Events.Extensions;
 using Altinn.Platform.Events.Models;
 using CloudNative.CloudEvents;
 using Microsoft.Extensions.Options;
@@ -21,20 +22,21 @@ namespace Altinn.Platform.Events.Repository;
 [ExcludeFromCodeCoverage]
 public class CloudEventRepository : ICloudEventRepository
 {
-    private readonly string _insertEventSql = @"insert into events.events(cloudevent, idempotencykey, status) VALUES ($1, $2, 1)
-            ON CONFLICT DO NOTHING
-            RETURNING sequenceno";
+    private readonly string _insertEventSql = @"insert into events.events(cloudevent, idempotencykey, status, eventtime)
+        VALUES ($1, $2, 1, $3)
+        ON CONFLICT DO NOTHING
+        RETURNING sequenceno";
 
     private readonly string _getAppEventsSql = "select events.getappevents_v2(@_subject, @_after, @_from, @_to, @_type, @_source, @_resource, @_size)";
     private readonly string _getEventsSql = "select events.getevents_v2($1, $2, $3, $4, $5, $6)"; // _resource, _subject, _alternativesubject, _after, _type, _size
     private readonly string _claimRegisteredEventSql = "select * from events.claim_registered_event()";
     private readonly string _markEventProcessedSql = "update events.events set status = 2 where sequenceno = $1"; // Processed
     private readonly string _markEventRetrySql = @"update events.events
-    set retrycount = retrycount + 1,
-        lastretried = now(),
-        retryreason = @retryreason,
-        status = case when retrycount + 1 >= @maxretrycount then 3 else status end -- RetryExhausted
-    where sequenceno = @sequenceno and status = 1"; // Registered
+        set retrycount = retrycount + 1,
+            lastretried = now(),
+            retryreason = @retryreason,
+            status = case when retrycount + 1 >= @maxretrycount then 3 else status end -- RetryExhausted
+        where sequenceno = @sequenceno and status = 1"; // Registered
 
     private readonly NpgsqlDataSource _dataSource;
     private readonly EventsProcessingSettings _eventsProcessingSettings;
@@ -49,11 +51,14 @@ public class CloudEventRepository : ICloudEventRepository
     }
 
     /// <inheritdoc/>
-    public async Task<bool> CreateEvent(string cloudEvent, Guid? idempotencyKey, CancellationToken cancellationToken)
+    public async Task<bool> CreateEvent(CloudEvent cloudEvent, Guid? idempotencyKey, CancellationToken cancellationToken)
     {
         await using NpgsqlCommand pgcom = _dataSource.CreateCommand(_insertEventSql);
-        pgcom.Parameters.AddWithValue(NpgsqlDbType.Jsonb, cloudEvent);
+        pgcom.Parameters.AddWithValue(NpgsqlDbType.Jsonb, cloudEvent.Serialize());
         pgcom.Parameters.AddWithValue(NpgsqlDbType.Uuid, idempotencyKey.HasValue ? idempotencyKey.Value : DBNull.Value);
+
+        // Npgsql only accepts DateTimeOffset with offset 0 for timestamptz.
+        pgcom.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, cloudEvent.Time.HasValue ? cloudEvent.Time.Value.ToUniversalTime() : DBNull.Value);
 
         object result = await pgcom.ExecuteScalarAsync(cancellationToken);
 
