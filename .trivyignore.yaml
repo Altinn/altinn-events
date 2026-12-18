@@ -6,3 +6,7 @@ vulnerabilities:
   - id: CVE-2026-38754 # busybox/busybox-binsh (ash ifsbreakup)
     statement: Not exploitable - the application never starts a shell, so no attacker-controlled input reaches ash. ash runs only for fixed commands at image build time and in Kubernetes probes and hooks, and is not setuid, so it gives no privilege escalation
     expired_at: 2026-12-24 # revisit on Thursday
+
+  - id: CVE-2026-124747 # busybox (wget FTP resume heap overflow)
+    statement: Not exploitable - the vulnerability is in BusyBox wget when resuming an FTP download from a malicious server. The application never starts external programs, and nothing in the image or its deployment runs wget against FTP
+    expired_at: 2026-12-24
