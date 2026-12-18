@@ -12,10 +12,6 @@ using Azure.Identity;
 using Microsoft.ApplicationInsights.Extensibility;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Builder;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 
 var builder = FunctionsApplication.CreateBuilder(args);
 
@@ -27,8 +23,15 @@ if (!string.IsNullOrEmpty(keyVaultUri))
     builder.Configuration.AddAzureKeyVault(new Uri(keyVaultUri), new DefaultAzureCredential());
 }
 
-builder.Services.AddApplicationInsightsTelemetryWorkerService();
+// Disable the default and re-add it without Trace and Exception
+builder.Services.AddApplicationInsightsTelemetryWorkerService(options => options.EnableAdaptiveSampling = false);
 builder.Services.ConfigureFunctionsApplicationInsights();
+builder.Services.Configure<TelemetryConfiguration>(config =>
+{
+    var chainBuilder = config.DefaultTelemetrySink.TelemetryProcessorChainBuilder;
+    chainBuilder.UseAdaptiveSampling(excludedTypes: "Request;Exception;Trace");
+    chainBuilder.Build();
+});
 
 // host.json log levels do not apply to the isolated worker, so mirror them here.
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
