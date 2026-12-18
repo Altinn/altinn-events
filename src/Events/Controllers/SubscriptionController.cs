@@ -85,9 +85,9 @@ namespace Altinn.Platform.Events.Controllers
 
             Subscription eventsSubscription = subscriptionRequest.MapToSubscription();
 
-            (Subscription createdSubscription, ServiceError error) = isAppSubscription ?
-                await _appSubscriptionService.CreateSubscription(eventsSubscription) :
-                await _genericSubscriptionService.CreateSubscription(eventsSubscription);
+            (Subscription createdSubscription, ServiceError error) = isAppSubscription 
+                ? await _appSubscriptionService.CreateSubscription(eventsSubscription) 
+                : await _genericSubscriptionService.CreateSubscription(eventsSubscription);
 
             if (error != null)
             {

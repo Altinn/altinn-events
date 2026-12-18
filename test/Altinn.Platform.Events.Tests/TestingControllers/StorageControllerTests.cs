@@ -29,14 +29,13 @@ using Microsoft.Extensions.Options;
 
 using Moq;
 
+using Wolverine;
+
 using Xunit;
 
 namespace Altinn.Platform.Events.Tests.TestingControllers
 {
-    /// <summary>
-    /// Represents a collection of integration tests.
-    /// </summary>
-    public partial class IntegrationTests
+        public partial class IntegrationTests
     {
         /// <summary>
         /// Represents a collection of integration tests of the <see cref="StorageController"/>.
@@ -190,6 +189,8 @@ namespace Altinn.Platform.Events.Tests.TestingControllers
 
                     builder.ConfigureTestServices(services =>
                     {
+                        services.DisableAllExternalWolverineTransports();
+
                         services.AddSingleton(eventsService);
 
                         // Set up mock authentication so that not well known endpoint is used

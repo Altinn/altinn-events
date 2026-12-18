@@ -19,13 +19,11 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Moq;
+using Wolverine;
 using Xunit;
 
 namespace Altinn.Platform.Events.Tests.TestingControllers;
 
-/// <summary>
-/// Reperesents a collection of integration tests.
-/// </summary>
 public partial class IntegrationTests
 {
     /// <summary>
@@ -82,6 +80,8 @@ public partial class IntegrationTests
 
                 builder.ConfigureTestServices(services =>
                 {
+                    services.DisableAllExternalWolverineTransports();
+
                     services.AddSingleton(metricsService);
 
                     // Set up mock authentication so that not well known endpoint is used

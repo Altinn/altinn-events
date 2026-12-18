@@ -5,9 +5,12 @@ using Altinn.ApiClients.Maskinporten.Interfaces;
 using Altinn.ApiClients.Maskinporten.Models;
 using Altinn.Platform.Events.Functions.Extensions;
 using Altinn.Platform.Events.Functions.Services;
+using Altinn.Platform.Events.Functions.Wolverine.Handlers;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http;
+using Microsoft.Extensions.Options;
 
 using Moq;
 
@@ -64,6 +67,44 @@ public class WebhookServiceCollectionExtensionsTests
 
         // Assert
         Assert.Null(actual);
+    }
+
+    [Theory]
+    [InlineData("false")]
+    [InlineData(null)]
+    public void AddSubscriptionProbeHttpClient_BearerTokenDisabled_RegistersPlainClient(string flag)
+    {
+        // Arrange
+        Dictionary<string, string> settings = [];
+
+        if (flag != null)
+        {
+            settings["SubscriptionProbe:SendBearerToken"] = flag;
+        }
+
+        IConfiguration config = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        ServiceCollection services = new();
+
+        // Act
+        services.AddSubscriptionProbeHttpClient(config);
+
+        // Assert: the enabled path is not exercised here because the Maskinporten library keeps process-wide
+        // registration state that conflicts with the webhook client tests.
+        using ServiceProvider provider = services.BuildServiceProvider();
+        HttpClientFactoryOptions options = provider.GetRequiredService<IOptionsMonitor<HttpClientFactoryOptions>>().Get(ProbeSubscriptionHandler.HttpClientName);
+        Assert.Empty(options.HttpMessageHandlerBuilderActions);
+    }
+
+    [Fact]
+    public void AddSubscriptionProbeHttpClient_BearerTokenEnabledWithoutJwk_Throws()
+    {
+        // Arrange
+        IConfiguration config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string> { ["SubscriptionProbe:SendBearerToken"] = "true" })
+            .Build();
+
+        // Act & Assert
+        Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddSubscriptionProbeHttpClient(config));
     }
 
     private static async Task<AuthenticationHeaderValue> SendThroughWebhookClient(Dictionary<string, string> settings)

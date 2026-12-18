@@ -44,10 +44,12 @@ public static class WolverineServiceCollectionExtensions
 
                 AddOutboundListener(wolverineSettings, opts);
                 AddValidationListener(wolverineSettings, opts);
+                AddProbeListener(wolverineSettings, opts);
             }
         });
 
         services.AddWebhookHttpClient(config);
+        services.AddSubscriptionProbeHttpClient(config);
 
         // Plain AddScoped rather than AddHttpClient<TClient,TImpl>'s typed-client overload — Wolverine's handler
         // code generation rejects that as an opaque factory registration. Matches Events' own WebhookService
@@ -63,6 +65,7 @@ public static class WolverineServiceCollectionExtensions
         }
 
         opts.ListenToAzureServiceBusQueue(settings.OutboundQueueName)
+            .MaximumConcurrentCalls(settings.MaximumConcurrentCalls)
             .ListenerCount(settings.OutboundListenerCount)
             .ProcessInline();
         opts.Policies.Add(new OutboundEventHandlerPolicy(settings));
@@ -76,8 +79,22 @@ public static class WolverineServiceCollectionExtensions
         }
 
         opts.ListenToAzureServiceBusQueue(settings.ValidationQueueName)
+            .MaximumConcurrentCalls(settings.MaximumConcurrentCalls)
             .ListenerCount(settings.ValidationListenerCount)
             .ProcessInline();
         opts.Policies.Add(new ValidationEventHandlerPolicy(settings));
+    }
+
+    // No retry policy: the probe handler catches and logs every failure itself.
+    private static void AddProbeListener(FunctionsWolverineSettings settings, WolverineOptions opts)
+    {
+        if (!settings.EnableProbeListener)
+        {
+            return;
+        }
+
+        opts.ListenToAzureServiceBusQueue(settings.ProbeQueueName)
+            .ListenerCount(settings.ProbeListenerCount)
+            .ProcessInline();
     }
 }

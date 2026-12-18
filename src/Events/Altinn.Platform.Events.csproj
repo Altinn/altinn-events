@@ -7,10 +7,10 @@
 		<ProjectGuid>{6599d6d0-228d-4057-87c3-31cd33068bbd}</ProjectGuid>
 	</PropertyGroup>
 	<ItemGroup>
-		<PackageReference Include="Altinn.ApiClients.Maskinporten" Version="10.2.1" />
-		<PackageReference Include="Altinn.Common.AccessTokenClient" Version="3.2.12" />
-		<PackageReference Include="Altinn.Common.PEP" Version="5.0.0" />
-		<PackageReference Include="Altinn.Common.AccessToken" Version="5.1.20" />
+		<PackageReference Include="Altinn.ApiClients.Maskinporten" Version="10.2.2" />
+		<PackageReference Include="Altinn.Common.AccessTokenClient" Version="3.2.13" />
+		<PackageReference Include="Altinn.Common.PEP" Version="5.0.1" />
+		<PackageReference Include="Altinn.Common.AccessToken" Version="5.1.21" />
 		<PackageReference Include="Altinn.Platform.Models" Version="1.6.1" />
 		<PackageReference Include="Altinn.Register.Contracts" Version="1.8.0" />
 		<PackageReference Include="AspNetCore.HealthChecks.NpgSql" Version="9.0.0" />
@@ -25,14 +25,13 @@
 		<PackageReference Include="CloudNative.CloudEvents.AspNetCore" Version="2.9.0" />
 		<PackageReference Include="CloudNative.CloudEvents.SystemTextJson" Version="2.9.0" />
 		<PackageReference Include="JWTCookieAuthentication" Version="4.0.4" />
-		<PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
 		<PackageReference Include="Scrutor" Version="7.0.0" />
 		<PackageReference Include="Swashbuckle.AspNetCore" Version="10.3.1" />
 		<PackageReference Include="Swashbuckle.AspNetCore.Annotations" Version="10.3.1" />
-		<PackageReference Include="System.IO.Hashing" Version="11.0.0" />
-		<PackageReference Include="WolverineFx" Version="6.67.1" />
-		<PackageReference Include="WolverineFx.AzureServiceBus" Version="6.67.1" />
-		<PackageReference Include="WolverineFx.RuntimeCompilation" Version="6.67.1" />
+		<PackageReference Include="System.IO.Hashing" Version="11.0.1" />
+		<PackageReference Include="WolverineFx" Version="6.68.4" />
+		<PackageReference Include="WolverineFx.AzureServiceBus" Version="6.68.4" />
+		<PackageReference Include="WolverineFx.RuntimeCompilation" Version="6.68.4" />
 		<PackageReference Include="Yuniql.AspNetCore" Version="1.2.25" />
 		<PackageReference Include="Yuniql.PostgreSql" Version="1.3.15" />
 	</ItemGroup>
