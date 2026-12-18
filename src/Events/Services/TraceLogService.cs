@@ -167,8 +167,8 @@ namespace Altinn.Platform.Events.Services
             string[] errors =
             [
                 !parseResult ? "Invalid GUID" : string.Empty,
-        logEntryDto.Endpoint == null ? "Missing required Endpoint parameter" : string.Empty,
-        logEntryDto.StatusCode == null ? "Missing required StatusCode parameter" : string.Empty
+                logEntryDto.Endpoint == null ? "Missing required Endpoint parameter" : string.Empty,
+                logEntryDto.StatusCode == null ? "Missing required StatusCode parameter" : string.Empty
             ];
             var aggregatedErrorMessage = string.Join(", ", errors.Where(s => !string.IsNullOrEmpty(s)));
 

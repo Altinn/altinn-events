@@ -86,42 +86,42 @@ namespace Altinn.Platform.Events.Telemetry
         /// <summary>
         /// Determine whether to skip a request
         /// </summary>
-        public override void OnStart(Activity activity)
+        public override void OnStart(Activity data)
         {
             bool skip = false;
-            if (activity.OperationName == _requestKind)
+            if (data.OperationName == _requestKind)
             {
                 skip = ExcludeRequest(_httpContextAccessor.HttpContext.Request.Path.Value);
             }
-            else if (!(activity.Parent?.ActivityTraceFlags.HasFlag(ActivityTraceFlags.Recorded) ?? true))
+            else if (!(data.Parent?.ActivityTraceFlags.HasFlag(ActivityTraceFlags.Recorded) ?? true))
             {
                 skip = true;
             }
 
             if (skip)
             {
-                activity.ActivityTraceFlags &= ~ActivityTraceFlags.Recorded;
+                data.ActivityTraceFlags &= ~ActivityTraceFlags.Recorded;
             }
         }
 
         /// <summary>
         /// No action on end
         /// </summary>
-        /// <param name="activity">xx</param>
-        public override void OnEnd(Activity activity)
+        /// <param name="data">xx</param>
+        public override void OnEnd(Activity data)
         {
-            if (activity.OperationName == _requestKind && _httpContextAccessor.HttpContext is not null)
+            if (data.OperationName == _requestKind && _httpContextAccessor.HttpContext is not null)
             {
                 if (_httpContextAccessor.HttpContext.Request.Headers.TryGetValue("X-Forwarded-For", out StringValues clientIp))
                 {
-                    activity.SetTag("ipAddress", clientIp.FirstOrDefault());
+                    data.SetTag("ipAddress", clientIp.FirstOrDefault());
                 }
 
                 foreach (var claim in _httpContextAccessor.HttpContext.User.Claims)
                 {
                     if (_claimActions.TryGetValue(claim.Type, out var action))
                     {
-                        action(claim, activity);
+                        action(claim, data);
                     }
                 }
             }

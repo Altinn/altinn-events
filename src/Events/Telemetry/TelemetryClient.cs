@@ -6,9 +6,9 @@ using System.Diagnostics.Metrics;
 
 namespace Altinn.Platform.Events.Telemetry
 {
-    /// <summary>
+    /// <content>
     /// Used for creating traces and metrics for the application.
-    /// </summary>
+    /// </content>
     /// <remarks>
     /// This class is heavily inspired by the OpenTelemetry implementation in App.Lib.Core
     /// This class holds all labels, metrics and trace datastructures for OTel based instrumentation.
