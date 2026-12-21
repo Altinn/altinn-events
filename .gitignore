@@ -307,3 +307,6 @@ __queuestorage__
 
 # Bruno
 test/bruno/**/.env
+
+# The access token signing certificate the Aspire app host makes for the API (tools/aspire)
+src/accesstoken/

@@ -9,6 +9,8 @@ Documentation: https://docs.altinn.studio/events
 
 ## Getting Started
 
+The quickest way to run the Events API locally is the [Aspire app host](tools/aspire/README.md): `cd tools/aspire && aspire run` starts the API with PostgreSQL, the Service Bus emulator, a local Key Vault and mocks for tokens, Register, Authorization and webhooks. The steps below set things up by hand.
+
 These instructions will get you a copy of the events component up and running on your machine for development and testing purposes.
 
 ### Prerequisites
