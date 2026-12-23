@@ -11,14 +11,13 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Altinn.Common.AccessTokenClient.Services;
+using Altinn.Common.PEP.Configuration;
 using Altinn.Platform.Events.Configuration;
 using Altinn.Platform.Events.Exceptions;
 using Altinn.Platform.Events.Extensions;
 using Altinn.Platform.Events.Services.Interfaces;
 using Altinn.Platform.Register.Models;
-
 using AltinnCore.Authentication.Utils;
-
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -32,12 +31,12 @@ namespace Altinn.Platform.Events.Services
     /// </summary>
     public class RegisterApiClient : IRegisterApiClient
     {
-        private readonly HttpClient _client;
+        private readonly IHttpClientFactory _httpClientFactory;
         private readonly IHttpContextAccessor _httpContextAccessor;
         private readonly GeneralSettings _generalSettings;
         private readonly IAccessTokenGenerator _accessTokenGenerator;
         private readonly ILogger _logger;
-
+        private readonly Uri _registerApiBaseAddress;
         private readonly JsonSerializerOptions _serializerOptions;
 
         private readonly int _chunkSize;
@@ -55,17 +54,16 @@ namespace Altinn.Platform.Events.Services
             IHttpContextAccessor httpContextAccessor,
             IAccessTokenGenerator accessTokenGenerator,
             IOptions<GeneralSettings> generalSettings,
-            IOptions<PlatformSettings> platformSettings,
+            IOptions<Configuration.PlatformSettings> platformSettings,
             ILogger<RegisterApiClient> logger)
         {
-            _client = httpClientFactory.CreateClient(HttpClientName);
+            _httpClientFactory = httpClientFactory;
             _httpContextAccessor = httpContextAccessor;
             _generalSettings = generalSettings.Value;
             _accessTokenGenerator = accessTokenGenerator;
             _logger = logger;
 
-            _client.BaseAddress = new Uri(platformSettings.Value.RegisterApiBaseAddress);
-            _client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue(ApplicationJson));
+            _registerApiBaseAddress = new Uri(platformSettings.Value.RegisterApiBaseAddress);
             _chunkSize = platformSettings.Value.RegisterApiChunkSize;
 
             _serializerOptions = new()
@@ -88,7 +86,11 @@ namespace Altinn.Platform.Events.Services
             StringContent content = new StringContent(JsonSerializer.Serialize(partyLookup));
             content.Headers.ContentType = MediaTypeHeaderValue.Parse(ApplicationJson);
 
-            HttpResponseMessage response = await _client.PostAsync(bearerToken, endpointUrl, content, accessToken);
+            using var client = _httpClientFactory.CreateClient(HttpClientName);
+            client.BaseAddress = _registerApiBaseAddress;
+            client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue(ApplicationJson));
+
+            HttpResponseMessage response = await client.PostAsync(bearerToken, endpointUrl, content, accessToken);
             if (response.IsSuccessStatusCode)
             {
                 Party party = await response.Content.ReadFromJsonAsync<Party>(_serializerOptions);
@@ -118,10 +120,12 @@ namespace Altinn.Platform.Events.Services
 
                 StringContent content = new(JsonSerializer.Serialize(partyLookup));
                 content.Headers.ContentType = MediaTypeHeaderValue.Parse(ApplicationJson);
-
                 const string RequestUri = "v2/internal/parties/query?fields=identifiers";
-                HttpResponseMessage response = await _client.PostAsync(
-                    RequestUri, content, accessToken, cancellationToken);
+
+                using var client = _httpClientFactory.CreateClient(HttpClientName);
+                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+                HttpResponseMessage response = await client.PostAsync(
+                    RequestUri, content, cancellationToken);
 
                 // Register may respond with 206 Partial Content when some of the requested
                 // parties were not found. Any 2xx response is treated as a success.
@@ -180,7 +184,10 @@ namespace Altinn.Platform.Events.Services
             content.Headers.ContentType = MediaTypeHeaderValue.Parse(ApplicationJson);
 
             const string RequestUri = "v2/internal/parties/main-units";
-            HttpResponseMessage response = await _client.PostAsync(
+            using var client = _httpClientFactory.CreateClient(HttpClientName);
+            client.BaseAddress = _registerApiBaseAddress;
+            client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue(ApplicationJson));
+            HttpResponseMessage response = await client.PostAsync(
                 RequestUri, content, accessToken, cancellationToken);
 
             if (!response.IsSuccessStatusCode)
