@@ -123,6 +123,7 @@ namespace Altinn.Platform.Events.Services
                 const string RequestUri = "v2/internal/parties/query?fields=identifiers";
 
                 using var client = _httpClientFactory.CreateClient(HttpClientName);
+                client.BaseAddress = _registerApiBaseAddress;
                 client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
                 HttpResponseMessage response = await client.PostAsync(
                     RequestUri, content, cancellationToken);

@@ -43,6 +43,9 @@ namespace Altinn.Platform.Events.Tests.TestingServices
             _platformSettings = new Mock<IOptions<PlatformSettings>>();
             _generalSettings = new Mock<IOptions<GeneralSettings>>();
             _handlerMock = new Mock<HttpMessageHandler>(MockBehavior.Strict);
+
+            // The client disposes the HttpClient created by the factory, which disposes the handler
+            _handlerMock.Protected().Setup("Dispose", ItExpr.IsAny<bool>());
             _contextAccessor = new Mock<IHttpContextAccessor>();
             _accessTokenGenerator = new Mock<IAccessTokenGenerator>();
         }
@@ -188,8 +191,13 @@ namespace Altinn.Platform.Events.Tests.TestingServices
             
             InitializeMocks(2);
 
+            // A real factory returns a new client per call; the handler is shared and must outlive each client
+            Mock<IHttpClientFactory> factoryMock = new();
+            factoryMock.Setup(f => f.CreateClient(It.IsAny<string>()))
+                .Returns(() => new HttpClient(messageHandler, disposeHandler: false));
+
             RegisterApiClient target = new(
-                CreateFactory(new HttpClient(messageHandler)),
+                factoryMock.Object,
                 _contextAccessor.Object,
                 _accessTokenGenerator.Object,
                 _generalSettings.Object,
