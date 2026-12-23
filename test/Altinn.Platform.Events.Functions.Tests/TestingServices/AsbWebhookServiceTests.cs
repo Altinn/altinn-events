@@ -36,14 +36,15 @@ namespace Altinn.Platform.Events.Functions.Tests.TestingServices
             Options.Create(new EventsOutboundSettings());
 
         [Fact]
-        public void Ctor_HttpClientHasRequestTimeout()
+        public async Task Send_HttpClientHasRequestTimeout()
         {
             // Arrange
-            Mock<ILogger<AsbWebhookService>> loggerMock = new();
-            HttpClient actualClient = new();
+            var handlerMock = CreateMessageHandlerMock("https://vg.no", new HttpResponseMessage { StatusCode = HttpStatusCode.OK });
+            HttpClient actualClient = new(handlerMock.Object);
+            var sut = new AsbWebhookService(CreateHttpClientFactory(actualClient), _eventsClientMock.Object, _eventsOutboundSettings, new Mock<ILogger<AsbWebhookService>>().Object);
 
             // Act
-            _ = new AsbWebhookService(CreateHttpClientFactory(actualClient), _eventsClientMock.Object, _eventsOutboundSettings, loggerMock.Object);
+            await sut.Send(new CloudEventEnvelope { Endpoint = new Uri("https://vg.no"), CloudEvent = _minimalCloudEvent }, CancellationToken.None);
 
             // Assert
             Assert.Equal(300, actualClient.Timeout.TotalSeconds);
@@ -230,6 +231,9 @@ namespace Altinn.Platform.Events.Functions.Tests.TestingServices
                 .ReturnsAsync((HttpRequestMessage request, CancellationToken _) => response)
                 .Verifiable();
 
+            // The service disposes the HttpClient created by the factory, which disposes the handler
+            messageHandlerMock.Protected().Setup("Dispose", ItExpr.IsAny<bool>());
+
             return messageHandlerMock;
         }
 
@@ -241,6 +245,8 @@ namespace Altinn.Platform.Events.Functions.Tests.TestingServices
                 .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.Is<HttpRequestMessage>(rm => rm.RequestUri.Equals(clientEndpoint)), ItExpr.IsAny<CancellationToken>())
                 .ThrowsAsync(exception)
                 .Verifiable();
+
+            messageHandlerMock.Protected().Setup("Dispose", ItExpr.IsAny<bool>());
 
             return messageHandlerMock;
         }

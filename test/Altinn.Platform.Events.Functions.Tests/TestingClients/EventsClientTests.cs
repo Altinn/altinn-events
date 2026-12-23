@@ -73,6 +73,30 @@ namespace Altinn.Platform.Events.Functions.Tests.TestingClients
             handlerMock.VerifyAll();
         }
 
+        /// <summary>
+        /// Verify that the client created for a request is disposed after use
+        /// </summary>
+        [Fact]
+        public async Task SaveCloudEvent_HttpClientDisposedAfterRequest()
+        {
+            // Arrange
+            var handlerMock = CreateMessageHandlerMock(
+                "https://platform.test.altinn.cloud/events/api/v1/storage/events",
+                HttpStatusCode.OK);
+
+            var sut = CreateTestInstance(handlerMock.Object);
+            int disposeCount = 0;
+            handlerMock.Protected()
+                .Setup("Dispose", ItExpr.IsAny<bool>())
+                .Callback<bool>(disposing => disposeCount += disposing ? 1 : 0);
+
+            // Act
+            await sut.SaveCloudEvent(_cloudEvent);
+
+            // Assert
+            Assert.Equal(1, disposeCount);
+        }
+
         [Theory]
         [InlineData("resource")]
         [InlineData(null)]
@@ -258,6 +282,9 @@ namespace Altinn.Platform.Events.Functions.Tests.TestingClients
                     return response;
                 })
                 .Verifiable();
+
+            // The client disposes the HttpClient created by the factory, which disposes the handler
+            messageHandlerMock.Protected().Setup("Dispose", ItExpr.IsAny<bool>());
 
             return messageHandlerMock;
         }
