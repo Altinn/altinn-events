@@ -12,7 +12,6 @@ using Altinn.Platform.Events.Functions.Services.Interfaces;
 
 using CloudNative.CloudEvents;
 
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Altinn.Platform.Events.Functions.Clients
@@ -22,12 +21,11 @@ namespace Altinn.Platform.Events.Functions.Clients
     /// </summary>
     public class EventsClient : IEventsClient
     {
+        private readonly Uri _apiEventsEndpoint;
         private readonly ILogger _logger;
 
-        private readonly HttpClient _client;
-
+        private readonly IHttpClientFactory _httpClientFactory;
         private readonly IAccessTokenGenerator _accessTokenGenerator;
-
         private readonly ICertificateResolverService _certificateResolverService;
 
         /// <summary>Name of the named <see cref="HttpClient"/> used by this client.</summary>
@@ -47,12 +45,11 @@ namespace Altinn.Platform.Events.Functions.Clients
             IOptions<PlatformSettings> eventsConfig,
             ILogger<EventsClient> logger)
         {
-            _client = httpClientFactory.CreateClient(HttpClientName);
+            _httpClientFactory = httpClientFactory;
             _accessTokenGenerator = accessTokenGenerator;
             _certificateResolverService = certificateResolverService;
-
             var platformSettings = eventsConfig.Value;
-            _client.BaseAddress = new Uri(platformSettings.ApiEventsEndpoint);
+            _apiEventsEndpoint = new Uri(platformSettings.ApiEventsEndpoint);
             _logger = logger;
         }
 
@@ -101,7 +98,10 @@ namespace Altinn.Platform.Events.Functions.Clients
 
             string endpointUrl = "subscriptions/validate/" + subscriptionId;
 
-            HttpResponseMessage response = await _client.PutAsync(endpointUrl, null, accessToken);
+            using var client = _httpClientFactory.CreateClient();
+            client.BaseAddress = _apiEventsEndpoint;
+
+            HttpResponseMessage response = await client.PutAsync(endpointUrl, null, accessToken);
 
             if (response.StatusCode == HttpStatusCode.NotFound)
             {
@@ -146,7 +146,9 @@ namespace Altinn.Platform.Events.Functions.Clients
                 StringContent httpContent = new(JsonSerializer.Serialize(logEntryData), Encoding.UTF8, "application/json");
                 var accessToken = await GenerateAccessToken();
 
-                await _client.PostAsync(endpoint, httpContent, accessToken);
+                using var client = _httpClientFactory.CreateClient();
+                client.BaseAddress = _apiEventsEndpoint;
+                await client.PostAsync(endpoint, httpContent, accessToken);
             }
             catch (Exception e)
             {
@@ -160,7 +162,10 @@ namespace Altinn.Platform.Events.Functions.Clients
 
             var accessToken = await GenerateAccessToken();
 
-            HttpResponseMessage response = await _client.PostAsync(endpoint, httpContent, accessToken);
+            using var client = _httpClientFactory.CreateClient();
+            client.BaseAddress = _apiEventsEndpoint;
+            HttpResponseMessage response = await client.PostAsync(endpoint, httpContent, accessToken);
+            
             if (!response.IsSuccessStatusCode)
             {
                 return (false, response.StatusCode);

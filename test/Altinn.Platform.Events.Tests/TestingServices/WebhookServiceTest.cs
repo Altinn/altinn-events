@@ -32,15 +32,15 @@ public class WebhookServiceTest
         Options.Create(new EventsOutboundSettings());
 
     [Fact]
-    public void Ctor_HttpClientHasRequestTimeout()
+    public async Task Send_HttpClientHasRequestTimeout()
     {
         // Arrange
-        Mock<ILogger<WebhookService>> loggerMock = new();
-
-        HttpClient actualClient = new();
+        var handlerMock = CreateMessageHandlerMock("https://vg.no", new HttpResponseMessage(HttpStatusCode.OK));
+        HttpClient actualClient = new(handlerMock.Object);
+        var sut = new WebhookService(CreateFactory(actualClient), _traceLogServiceMock.Object, _eventsOutboundSettings, new Mock<ILogger<WebhookService>>().Object);
 
         // Act
-        _ = new WebhookService(CreateFactory(actualClient), null, _eventsOutboundSettings, loggerMock.Object);
+        await sut.Send(new CloudEventEnvelope { Endpoint = new Uri("https://vg.no"), CloudEvent = _minimalCloudEvent }, CancellationToken.None);
 
         // Assert
         Assert.Equal(45, actualClient.Timeout.TotalSeconds);
@@ -266,6 +266,7 @@ public class WebhookServiceTest
         handlerMock.Protected()
             .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
             .ThrowsAsync(new HttpRequestException("Connection refused"));
+        handlerMock.Protected().Setup("Dispose", ItExpr.IsAny<bool>());
 
         var sut = new WebhookService(CreateFactory(new HttpClient(handlerMock.Object)), _traceLogServiceMock.Object, _eventsOutboundSettings, loggerMock.Object);
 
@@ -299,6 +300,9 @@ public class WebhookServiceTest
                 return response;
             })
             .Verifiable();
+
+        // The service disposes the HttpClient created by the factory, which disposes the handler
+        messageHandlerMock.Protected().Setup("Dispose", ItExpr.IsAny<bool>());
 
         return messageHandlerMock;
     }
