@@ -124,9 +124,9 @@ namespace Altinn.Platform.Events.Services
 
                 using var client = _httpClientFactory.CreateClient(HttpClientName);
                 client.BaseAddress = _registerApiBaseAddress;
-                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+                client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue(ApplicationJson));
                 HttpResponseMessage response = await client.PostAsync(
-                    RequestUri, content, cancellationToken);
+                    RequestUri, content, accessToken, cancellationToken);
 
                 // Register may respond with 206 Partial Content when some of the requested
                 // parties were not found. Any 2xx response is treated as a success.
