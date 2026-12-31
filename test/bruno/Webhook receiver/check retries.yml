@@ -1,0 +1,40 @@
+info:
+  name: check retries
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{WebhookReceiverUrl}}/{{WebhookPath}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        // The sender retries after 10 seconds, and then after 30 seconds.
+        for (let i = 0; i < 90; i++) {
+          const deliveries = await bru.runRequest("Webhook receiver/deliveries");
+          const ofEvent = deliveries.data.deliveries.filter(d => d.outcome !== "validation");
+          if (ofEvent.some(d => d.outcome === "ok")) {
+            break;
+          }
+          await bru.sleep(1000);
+        }
+    - type: tests
+      code: |-
+        // The path is new for this run, so the only deliveries besides the validation event are the ones of the published event.
+        test("the event failed twice and was delivered on the third attempt", () => {
+          const ofEvent = res.getBody().deliveries.filter(d => d.outcome !== "validation");
+          expect(ofEvent.map(d => `${d.attempt} ${d.outcome} ${d.status}`)).to.deep.equal([
+            "1 failFirst 503",
+            "2 failFirst 503",
+            "3 ok 200",
+          ]);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

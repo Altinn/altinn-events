@@ -1,0 +1,28 @@
+info:
+  name: search app events
+  type: http
+  seq: 13
+
+http:
+  method: GET
+  url: "{{PlatformHostUrl}}/events/api/v1/app/ttd/apps-test?from={{E2EAppFrom}}&party=51282358&size=1000"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        await bru.runRequest("Token generator/subscribe (ttd)");
+    - type: tests
+      code: |-
+        test("search finds the app event", () => {
+          expect(res.getStatus()).to.equal(200);
+          expect(res.getBody().map(e => e.id)).to.include(bru.getVar("E2EEventApp"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

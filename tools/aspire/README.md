@@ -89,7 +89,7 @@ Override `appsettings.json` in a git-ignored `appsettings.Local.json`.
 | :--- | :--- | :--- |
 | `Listeners:Outbound`, `Listeners:Validation` | `Functions` | Where the listeners run, `Functions` or `Api`. See [Where the listeners run](#where-the-listeners-run). |
 | `Api:SubscriptionCachingLifetimeInSeconds` | `5` | How long the API caches subscriptions. It is an hour in the API's own settings, which would hide a new subscription from the next event. |
-| `Postgres:Port` | `5440` | Host port for the database |
+| `Postgres:Port` | `5440` | Host port for the database. The containers are persistent and named after the checkout, so the app host in a second worktree needs other ports for `Postgres:Port` and `ServiceBus:Port` (and its own `Postgres:Volume`) while the first one's containers run. |
 | `Postgres:Volume` | `altinn-events-aspire-db` | The data volume. Another name gives an empty database. |
 | `ServiceBus:Port` | `5673` | Host port for the emulator's AMQP endpoint. Not 5672, so it runs next to another emulator. |
 | `KeyVault:Port`, `KeyVault:TokenPort` | `5085`, `5086` | Host ports for the vault and its token endpoint |
@@ -140,7 +140,7 @@ curl -X POST http://localhost:5080/events/api/v1/events -H "Authorization: Beare
 aspire logs wiremock-platform
 ```
 
-The webhook receiver answers by path: `/webhooks/fail/...` gets 503 so the API retries, `/webhooks/unvalidated/...` rejects the validation event, and `/webhooks/slow/...` waits before it answers. See the [platform mocks](../src/Altinn.Platform.Events.Tools.PlatformMocks/README.md#webhooks).
+The endpoint's URL tells the webhook receiver how to answer, e.g. `?failFirst=2` to fail each event twice before it is delivered, `?failRate=0.1&delay=200-2000` for random failures and slow answers in a load test, or `?faultRate=0.05` for broken responses. `curl -k https://localhost:5084/webhooks/demo` shows what arrived at `/webhooks/demo` and how each delivery was answered, and the **Webhook deliveries** link on `wiremock-platform` lists the paths. The dashboard's metrics for `wiremock-platform` count the deliveries by outcome and status (`webhook.deliveries`) and show the delays (`webhook.delay`). See the [platform mocks](../src/Altinn.Platform.Events.Tools.PlatformMocks/README.md#webhooks).
 
 Each step is in `events.trace_log`: `EndpointValidationSuccess`, `Registered`, `OutboundQueue` and `WebhookPostResponse`.
 
@@ -148,10 +148,17 @@ Each step is in `events.trace_log`: `EndpointValidationSuccess`, `Registered`, `
 
 Select the `Aspire` environment in the `test/bruno` collection. On every start the app host writes `test/bruno/.env.Aspire` with `TOKEN_URL`, the token issuer's credentials, and `ALTINN_SLACK_WEBHOOK` pointing to the webhook receiver. Bruno builds that read `.env.<environment name>` files use it while `Aspire` is selected. Otherwise copy the values to your `.env`.
 
-The requests under `Subscriptions` have their own endpoints (webhook.site). Change them to `https://localhost:5084/webhooks/ok/...` to see the events in `wiremock-platform`.
+Two folders run against the stack only, with the webhook receiver as subscriber, and check what arrived with `GET` on the subscription's path:
+
+* `End to end` runs the whole flow, from subscription to delivery and search. It subscribes as ttd to a main unit with its subunits, as ttd to app events from `ttd/apps-test`, and as a person to themselves, and checks that each subscription gets its own event and no other. It also deletes a subscription and checks that it gets no events, searches for the generic and the app events, and deletes its subscriptions at the end. It takes about a minute, since search only finds events registered more than 30 seconds ago.
+* `Webhook receiver` subscribes with `{{WebhookReceiverUrl}}/bruno/<new path>?failFirst=2`, publishes an event, and checks that the event failed twice and was delivered on the third attempt.
+
+Bruno 2.12 and later trust the certificates the operating system trusts, so the receiver's https works once the development certificate is trusted (`dotnet dev-certs https --trust`). Older versions need SSL verification turned off in Bruno's settings, or `--insecure` for the CLI.
+
+The requests under `Subscriptions` have their own endpoints (webhook.site). Change them to `https://localhost:5084/webhooks/...` to see the events in `wiremock-platform`.
 
 ## Not included
 
 * **The legacy Storage Queue triggers** in Events.Functions. They are turned off, since nothing sends to those queues.
-* **Telemetry in the dashboard.** The API and Functions only export to Azure Monitor. The dashboard shows its console logs, and the mocks' traces.
+* **Telemetry in the dashboard.** The API and Functions only export to Azure Monitor. The dashboard shows their console logs, and the mocks' logs, traces and metrics.
 * **Use cluster**, the `kubectl port-forward` switch in the Profile and Notifications app hosts.

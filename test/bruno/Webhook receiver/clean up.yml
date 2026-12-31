@@ -1,0 +1,28 @@
+info:
+  name: clean up
+  type: http
+  seq: 5
+
+http:
+  method: DELETE
+  url: "{{PlatformHostUrl}}/events/api/v1/subscriptions/{{WebhookSubscriptionId}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        // The subscription has no subject filter, so it would get every later event to the test resource, and fail it twice.
+        await bru.runRequest("Token generator/subscribe (ttd)");
+    - type: tests
+      code: |-
+        test("the subscription is deleted", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

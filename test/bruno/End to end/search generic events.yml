@@ -1,0 +1,33 @@
+info:
+  name: search generic events
+  type: http
+  seq: 12
+
+http:
+  method: GET
+  url: "{{PlatformHostUrl}}/events/api/v1/events?resource=urn:altinn:resource:ttd-altinn-events-automated-tests&after=0&subject=urn:altinn:organization:identifier-no:{{E2EOrganization}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        // Search only finds events that were registered more than 30 seconds ago.
+        const wait = Number(bru.getVar("E2EPublishedAt")) + 32000 - Date.now();
+        if (wait > 0) {
+          await bru.sleep(wait);
+        }
+        await bru.runRequest("Token generator/subscribe (ttd)");
+    - type: tests
+      code: |-
+        test("search finds the event for the deleted subscription", () => {
+          expect(res.getStatus()).to.equal(200);
+          expect(res.getBody().map(e => e.id)).to.deep.equal([bru.getVar("E2EEventDeleted")]);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

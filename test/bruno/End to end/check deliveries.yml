@@ -1,0 +1,63 @@
+info:
+  name: check deliveries
+  type: http
+  seq: 11
+
+http:
+  method: GET
+  url: "{{WebhookReceiverUrl}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        async function deliveries(path) {
+          bru.setVar("E2EPath", path);
+          const response = await bru.runRequest("End to end/deliveries");
+          return response.data.deliveries;
+        }
+
+        const expected = {
+          [bru.getVar("E2EPathSubunits")]: bru.getVar("E2EEventSubunit"),
+          [bru.getVar("E2EPathApp")]: bru.getVar("E2EEventApp"),
+          [bru.getVar("E2EPathPerson")]: bru.getVar("E2EEventPerson"),
+        };
+
+        // The events that arrived at each path, besides the validation event, as "<event id> <outcome> <status>".
+        let received = {};
+        for (let i = 0; i < 60; i++) {
+          received = {};
+          for (const path of Object.keys(expected)) {
+            received[path] = (await deliveries(path)).filter(d => d.outcome !== "validation").map(d => `${d.eventId} ${d.outcome} ${d.status}`);
+          }
+          if (Object.keys(expected).every(path => received[path].length > 0)) {
+            break;
+          }
+          await bru.sleep(1000);
+        }
+        bru.setVar("E2EExpected", JSON.stringify(expected));
+        bru.setVar("E2EReceived", JSON.stringify(received));
+    - type: tests
+      code: |-
+        const expected = JSON.parse(bru.getVar("E2EExpected"));
+        const received = JSON.parse(bru.getVar("E2EReceived"));
+        const path = name => bru.getVar(name);
+
+        test("the main unit's subscription got the event to its subunit, and no other", () => {
+          expect(received[path("E2EPathSubunits")]).to.deep.equal([expected[path("E2EPathSubunits")] + " ok 200"]);
+        });
+
+        test("the app subscription got the app event, and no other", () => {
+          expect(received[path("E2EPathApp")]).to.deep.equal([expected[path("E2EPathApp")] + " ok 200"]);
+        });
+
+        test("the person's subscription got the event to the person, and no other", () => {
+          expect(received[path("E2EPathPerson")]).to.deep.equal([expected[path("E2EPathPerson")] + " ok 200"]);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

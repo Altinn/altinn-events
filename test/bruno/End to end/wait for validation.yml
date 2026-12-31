@@ -1,0 +1,47 @@
+info:
+  name: wait for validation
+  type: http
+  seq: 5
+
+http:
+  method: GET
+  url: "{{WebhookReceiverUrl}}"
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        async function deliveries(path) {
+          bru.setVar("E2EPath", path);
+          const response = await bru.runRequest("End to end/deliveries");
+          return response.data.deliveries;
+        }
+
+        // The API validates a new subscription by sending it a validation event, from the validation listener.
+        const paths = ["E2EPathSubunits", "E2EPathApp", "E2EPathPerson", "E2EPathDeleted"].map(name => bru.getVar(name));
+        let waiting = paths;
+        for (let i = 0; i < 60 && waiting.length > 0; i++) {
+          const validated = [];
+          for (const path of waiting) {
+            if ((await deliveries(path)).some(d => d.outcome === "validation")) {
+              validated.push(path);
+            }
+          }
+          waiting = waiting.filter(path => !validated.includes(path));
+          if (waiting.length > 0) {
+            await bru.sleep(1000);
+          }
+        }
+        bru.setVar("E2ENotValidated", JSON.stringify(waiting));
+    - type: tests
+      code: |-
+        test("all four subscriptions are validated", () => {
+          expect(JSON.parse(bru.getVar("E2ENotValidated"))).to.deep.equal([]);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -1,0 +1,38 @@
+info:
+  name: subscribe app (org)
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{PlatformHostUrl}}/events/api/v1/subscriptions"
+  body:
+    type: json
+    data: |-
+      {
+        "sourceFilter": "https://ttd.{{AppsDomain}}/ttd/apps-test",
+        "endpoint": "{{WebhookReceiverUrl}}/{{E2EPathApp}}"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        await bru.runRequest("Token generator/subscribe (ttd)");
+    - type: after-response
+      code: |-
+        bru.setVar("E2ESubscriptionApp", res.getBody().id);
+    - type: tests
+      code: |-
+        test("the subscription is created", () => {
+          expect(res.getStatus()).to.equal(201);
+          expect(res.getBody().endPoint).to.equal(bru.getEnvVar("WebhookReceiverUrl") + "/" + bru.getVar("E2EPathApp"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

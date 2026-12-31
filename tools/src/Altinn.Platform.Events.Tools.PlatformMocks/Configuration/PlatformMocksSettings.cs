@@ -90,4 +90,20 @@ public class WebhooksMockSettings : MockServerSettings
     /// How long <c>/webhooks/slow/...</c> waits before it answers.
     /// </summary>
     public int SlowSeconds { get; set; } = 10;
+
+    /// <summary>
+    /// How long a delivery that times out (<c>timeoutRate</c>) is held, unless the endpoint has <c>timeoutSeconds</c>. Longer than the
+    /// webhook timeout of both the API (45 seconds) and Events.Functions (300 seconds).
+    /// </summary>
+    public int TimeoutSeconds { get; set; } = 310;
+
+    /// <summary>
+    /// How many of the latest deliveries to each path <c>GET /webhooks/{path}</c> returns.
+    /// </summary>
+    public int MaxDeliveriesPerPath { get; set; } = 100;
+
+    /// <summary>
+    /// How many paths the receiver keeps deliveries for. More are answered, but not kept, until some are cleared.
+    /// </summary>
+    public int MaxPaths { get; set; } = 10_000;
 }

@@ -166,8 +166,8 @@ if (webhooksEnabled)
 {
     mocks.WithEnvironment("PlatformMocksSettings__Webhooks__CertificatePath", devCertificatePath)
         .WithEnvironment("PlatformMocksSettings__Webhooks__CertificatePassword", devCertificatePassword)
-        .WithUrl(webhooksUrl + "ok", "Webhook (ok)")
-        .WithUrl(webhooksUrl + "fail", "Webhook (fail)");
+        // GET lists the paths the receiver has had deliveries to. GET /webhooks/{path} shows them.
+        .WithUrl(webhooksUrl, "Webhook deliveries");
 }
 
 if (registerEnabled)
