@@ -20,9 +20,10 @@ namespace Altinn.Platform.Events.Functions.Services
     /// </summary>
     public class AsbWebhookService : IWebhookService
     {
-        private readonly HttpClient _client;
+        private readonly IHttpClientFactory _httpClientFactory;
         private readonly IEventsClient _eventsClient;
         private readonly ILogger<AsbWebhookService> _logger;
+        private readonly TimeSpan _requestTimeout;
         private readonly string _slackUri = "hooks.slack.com";
 
         /// <summary>Name of the named <see cref="HttpClient"/> used by this service.</summary>
@@ -38,10 +39,10 @@ namespace Altinn.Platform.Events.Functions.Services
         public AsbWebhookService(
             IHttpClientFactory httpClientFactory, IEventsClient eventsClient, IOptions<EventsOutboundSettings> eventOutboundSettings, ILogger<AsbWebhookService> logger)
         {
-            _client = httpClientFactory.CreateClient(HttpClientName);
+            _httpClientFactory = httpClientFactory;
             _eventsClient = eventsClient;
             _logger = logger;
-            _client.Timeout = TimeSpan.FromSeconds(eventOutboundSettings.Value.RequestTimeout);
+            _requestTimeout = TimeSpan.FromSeconds(eventOutboundSettings.Value.RequestTimeout);
         }
 
         /// <inheritdoc/>
@@ -52,7 +53,9 @@ namespace Altinn.Platform.Events.Functions.Services
 
             try
             {
-                using HttpResponseMessage response = await _client.PostAsync(envelope.Endpoint, httpContent, cancellationToken);
+                using var client = _httpClientFactory.CreateClient(HttpClientName);
+                client.Timeout = _requestTimeout;
+                using HttpResponseMessage response = await client.PostAsync(envelope.Endpoint, httpContent, cancellationToken);
 
                 // log response from webhook back to Events, mirroring the existing Storage-Queue path's IEventsClient callback
                 await _eventsClient.LogWebhookHttpStatusCode(ToFunctionsEnvelope(envelope), response.StatusCode, response.IsSuccessStatusCode);

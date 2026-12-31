@@ -4,100 +4,104 @@ using System.Net.Http;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+
 using Altinn.Platform.Events.Configuration;
 using Altinn.Platform.Events.Extensions;
 using Altinn.Platform.Events.Models;
 using Altinn.Platform.Events.Services.Interfaces;
+
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace Altinn.Platform.Events.Services
+namespace Altinn.Platform.Events.Services;
+
+/// <summary>
+/// Handles Webhook service
+/// </summary>
+public class WebhookService : IWebhookService
 {
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly ITraceLogService _traceLogService;
+    private readonly ILogger<WebhookService> _logger;
+    private readonly TimeSpan _requestTimeout;
+    private readonly string _slackUri = "hooks.slack.com";
+
+    /// <summary>Name of the named <see cref="HttpClient"/> used by this service.</summary>
+    internal const string HttpClientName = nameof(WebhookService);
+
     /// <summary>
-    /// Handles Webhook service
+    /// Initializes a new instance of the <see cref="WebhookService"/> class.
     /// </summary>
-    public class WebhookService : IWebhookService
+    public WebhookService(
+        IHttpClientFactory httpClientFactory, ITraceLogService traceLogService, IOptions<EventsOutboundSettings> eventOutboundSettings, ILogger<WebhookService> logger)
     {
-        private readonly HttpClient _client;
-        private readonly ITraceLogService _traceLogService;
-        private readonly ILogger<WebhookService> _logger;
-        private readonly string _slackUri = "hooks.slack.com";
+        _httpClientFactory = httpClientFactory;
+        _traceLogService = traceLogService;
+        _logger = logger;
+        _requestTimeout = TimeSpan.FromSeconds(eventOutboundSettings.Value.RequestTimeout);
+    }
 
-        /// <summary>Name of the named <see cref="HttpClient"/> used by this service.</summary>
-        internal const string HttpClientName = nameof(WebhookService);
+    /// <inheritdoc/>
+    public async Task Send(CloudEventEnvelope envelope, CancellationToken cancellationToken)
+    {
+        string payload = GetPayload(envelope);
+        using StringContent httpContent = new(payload, Encoding.UTF8, "application/json");
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="WebhookService"/> class.
-        /// </summary>
-        public WebhookService(
-            IHttpClientFactory httpClientFactory, ITraceLogService traceLogService, IOptions<EventsOutboundSettings> eventOutboundSettings, ILogger<WebhookService> logger)
+        try
         {
-            _client = httpClientFactory.CreateClient(HttpClientName);
-            _traceLogService = traceLogService;
-            _logger = logger;
-            _client.Timeout = TimeSpan.FromSeconds(eventOutboundSettings.Value.RequestTimeout);
-        }
+            using var client = _httpClientFactory.CreateClient(HttpClientName);
+            client.Timeout = _requestTimeout;
+            using HttpResponseMessage response = await client.PostAsync(envelope.Endpoint, httpContent, cancellationToken);
 
-        /// <inheritdoc/>
-        public async Task Send(CloudEventEnvelope envelope, CancellationToken cancellationToken)
-        {
-            string payload = GetPayload(envelope);
-            using StringContent httpContent = new(payload, Encoding.UTF8, "application/json");
+            // log response from webhook to Events
+            await _traceLogService.CreateWebhookResponseEntry(GetLogEntry(envelope, response.StatusCode, response.IsSuccessStatusCode));
 
-            try
+            if (!response.IsSuccessStatusCode)
             {
-                using HttpResponseMessage response = await _client.PostAsync(envelope.Endpoint, httpContent, cancellationToken);
+                string reason = await response.Content.ReadAsStringAsync(cancellationToken);
+                _logger.LogError("WebhookService send failed to send cloud event id {CloudEventId} {SubscriptionId} {Reason} {Response}", envelope.CloudEvent?.Id, envelope.SubscriptionId, reason, response);
 
-                // log response from webhook to Events
-                await _traceLogService.CreateWebhookResponseEntry(GetLogEntry(envelope, response.StatusCode, response.IsSuccessStatusCode));
-
-                if (!response.IsSuccessStatusCode)
-                {
-                    string reason = await response.Content.ReadAsStringAsync(cancellationToken);
-                    _logger.LogError("WebhookService send failed to send cloud event id {CloudEventId} {SubscriptionId} {Reason} {Response}", envelope.CloudEvent?.Id, envelope.SubscriptionId, reason, response);
-
-                    throw new HttpRequestException(reason);
-                }
-            }
-            catch (Exception e)
-            {
-                _logger.LogError(e, "Send to webhook with {SubscriptionId} failed with error message {Message}", envelope.SubscriptionId, e.Message);
-                throw;
+                throw new HttpRequestException(reason);
             }
         }
-
-        /// <summary>
-        /// Prepares the provided cloud envelope as serialized payload
-        /// </summary>
-        internal string GetPayload(CloudEventEnvelope envelope)
+        catch (Exception e)
         {
-            if (envelope.Endpoint?.OriginalString.Contains(_slackUri) == true)
-            {
-                SlackEnvelope slackEnvelope = new()
-                {
-                    CloudEvent = envelope.CloudEvent
-                };
-                return slackEnvelope.Serialize();
-            }
-            else
-            {
-                return envelope.CloudEvent == null ? string.Empty : envelope.CloudEvent.Serialize();
-            }
+            _logger.LogError(e, "Send to webhook with {SubscriptionId} failed with error message {Message}", envelope.SubscriptionId, e.Message);
+            throw;
         }
+    }
 
-        private static LogEntryDto GetLogEntry(CloudEventEnvelope envelope, HttpStatusCode statusCode, bool isSuccessStatusCode)
+    /// <summary>
+    /// Prepares the provided cloud envelope as serialized payload
+    /// </summary>
+    internal string GetPayload(CloudEventEnvelope envelope)
+    {
+        if (envelope.Endpoint?.OriginalString.Contains(_slackUri) == true)
         {
-            return new LogEntryDto
+            SlackEnvelope slackEnvelope = new()
             {
-                CloudEventId = envelope.CloudEvent?.Id,
-                CloudEventType = envelope.CloudEvent?.Type,
-                CloudEventResource = envelope.CloudEvent?["resource"]?.ToString(),
-                Consumer = envelope.Consumer,
-                IsSuccessStatusCode = isSuccessStatusCode,
-                Endpoint = envelope.Endpoint,
-                SubscriptionId = envelope.SubscriptionId,
-                StatusCode = statusCode,
+                CloudEvent = envelope.CloudEvent
             };
+            return slackEnvelope.Serialize();
         }
+        else
+        {
+            return envelope.CloudEvent == null ? string.Empty : envelope.CloudEvent.Serialize();
+        }
+    }
+
+    private static LogEntryDto GetLogEntry(CloudEventEnvelope envelope, HttpStatusCode statusCode, bool isSuccessStatusCode)
+    {
+        return new LogEntryDto
+        {
+            CloudEventId = envelope.CloudEvent?.Id,
+            CloudEventType = envelope.CloudEvent?.Type,
+            CloudEventResource = envelope.CloudEvent?["resource"]?.ToString(),
+            Consumer = envelope.Consumer,
+            IsSuccessStatusCode = isSuccessStatusCode,
+            Endpoint = envelope.Endpoint,
+            SubscriptionId = envelope.SubscriptionId,
+            StatusCode = statusCode,
+        };
     }
 }
